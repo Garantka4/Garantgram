@@ -3,26 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Garantgram — Официальный сайт и загрузка</title>
+    <title>Garantgram — Telegram-клиент для iOS</title>
     <link rel="icon" type="image/png" href="icon.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#0a0a0c">
-    <meta name="description" content="Garantgram для iOS — приватный клиент Telegram с Ghost Mode, блокировкой рекламы и независимой работой рядом с официальным Telegram.">
-    
+    <meta name="theme-color" content="#09090b">
+    <meta name="description" content="Garantgram для iOS — независимый клиент Telegram с Ghost Mode, блокировкой рекламы и монохромным дизайном.">
     <style>
         :root {
-            --bg-color: #0a0a0c;
-            --card-bg: #131417;
-            --card-sub-bg: #1a1c21;
-            --accent: #ffffff;
-            --accent-text: #000000;
-            --text-primary: #ffffff;
-            --text-secondary: #9aa0a6;
-            --border: #22252c;
-            --border-hover: #343842;
-            --green: #34c759;
-            --blue: #0a84ff;
+            --bg: #09090b;
+            --card: #121215;
+            --sub: #1a1a1f;
+            --border: #24242a;
+            --text: #ffffff;
+            --muted: #9a9aa6;
         }
 
         * {
@@ -30,358 +24,238 @@
             margin: 0;
             padding: 0;
             -webkit-tap-highlight-color: transparent;
-            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
         }
 
         body {
-            background-color: var(--bg-color);
-            color: var(--text-primary);
+            background: var(--bg);
+            color: var(--text);
             min-height: 100vh;
             display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 32px 16px 48px;
-            overflow-x: hidden;
+            justify-content: center;
+            padding: 28px 16px 40px;
         }
 
         .container {
             width: 100%;
-            max-width: 440px;
+            max-width: 420px;
             display: flex;
             flex-direction: column;
-            gap: 20px;
+            gap: 16px;
         }
 
-        .header-card {
-            background: var(--card-bg);
-            border-radius: 28px;
-            padding: 32px 24px;
+        .card {
+            background: var(--card);
             border: 1px solid var(--border);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            text-align: center;
-            box-shadow: 0 16px 36px rgba(0,0,0,0.4);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .header-card::before {
-            content: '';
-            position: absolute;
-            top: -60px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 160px;
-            height: 160px;
-            background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 70%);
-            pointer-events: none;
-        }
-
-        .icon-wrapper {
-            width: 96px;
-            height: 96px;
             border-radius: 22px;
-            overflow: hidden;
-            box-shadow: 0 8px 24px rgba(255,255,255,0.06);
-            margin-bottom: 18px;
-            background: #000;
-            border: 1px solid rgba(255,255,255,0.1);
+            padding: 22px;
         }
 
-        .icon-wrapper img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
+        .hero {
+            text-align: center;
+            padding: 28px 22px;
+        }
+
+        .icon {
+            width: 84px;
+            height: 84px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            margin: 0 auto 14px;
+            display: block;
         }
 
         h1 {
-            font-size: 28px;
+            font-size: 26px;
             font-weight: 700;
-            letter-spacing: -0.5px;
+            letter-spacing: -0.4px;
             margin-bottom: 6px;
         }
 
         .subtitle {
             font-size: 14px;
-            color: var(--text-secondary);
+            color: var(--muted);
             margin-bottom: 18px;
         }
 
-        .badge-row {
+        .tags {
             display: flex;
+            justify-content: center;
             gap: 8px;
             flex-wrap: wrap;
-            justify-content: center;
-            margin-bottom: 24px;
+            margin-bottom: 20px;
         }
 
-        .badge {
-            background: var(--card-sub-bg);
-            color: var(--text-secondary);
+        .tag {
             font-size: 12px;
-            font-weight: 500;
-            padding: 6px 12px;
-            border-radius: 12px;
+            color: var(--muted);
+            background: var(--sub);
             border: 1px solid var(--border);
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .badge.green span {
-            color: var(--green);
+            border-radius: 10px;
+            padding: 5px 10px;
         }
 
         .actions {
-            width: 100%;
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 10px;
         }
 
         .btn {
+            display: block;
             width: 100%;
-            padding: 15px 20px;
-            border-radius: 16px;
+            padding: 14px 18px;
+            border-radius: 14px;
             font-size: 15px;
             font-weight: 600;
             text-decoration: none;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            transition: all 0.2s ease;
-            cursor: pointer;
-            border: none;
+            text-align: center;
+            transition: opacity 0.15s ease, transform 0.15s ease;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+            opacity: 0.85;
         }
 
         .btn-primary {
-            background: var(--accent);
-            color: var(--accent-text);
-            box-shadow: 0 4px 16px rgba(255,255,255,0.15);
-        }
-
-        .btn-primary:active {
-            transform: scale(0.98);
-            opacity: 0.9;
+            background: #ffffff;
+            color: #000000;
         }
 
         .btn-secondary {
-            background: var(--card-sub-bg);
-            color: var(--text-primary);
+            background: var(--sub);
+            color: #ffffff;
             border: 1px solid var(--border);
+            font-size: 14px;
+            padding: 12px 16px;
         }
 
-        .btn-secondary:hover {
-            border-color: var(--border-hover);
-        }
-
-        .btn-secondary:active {
-            transform: scale(0.98);
-            background: #23262d;
-        }
-
-        .btn-small {
-            font-size: 13px;
-            padding: 11px 16px;
-            opacity: 0.8;
-        }
-
-        .card {
-            background: var(--card-bg);
-            border-radius: 24px;
-            padding: 24px;
-            border: 1px solid var(--border);
-            text-align: left;
-        }
-
-        .card h2 {
-            font-size: 16px;
+        h2 {
+            font-size: 15px;
             font-weight: 600;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
+        }
+
+        .list {
             display: flex;
-            align-items: center;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .item {
+            background: var(--sub);
+            border-radius: 12px;
+            padding: 12px 14px;
+        }
+
+        .item strong {
+            display: block;
+            font-size: 14px;
+            margin-bottom: 3px;
+        }
+
+        .item span {
+            display: block;
+            font-size: 13px;
+            color: var(--muted);
+            line-height: 1.45;
+        }
+
+        .steps {
+            padding-left: 18px;
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.55;
+            display: flex;
+            flex-direction: column;
             gap: 8px;
         }
 
-        .features-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 12px;
+        .steps strong, .steps a {
+            color: var(--text);
         }
 
-        .feature-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            background: var(--card-sub-bg);
-            padding: 12px 14px;
-            border-radius: 14px;
-            border: 1px solid rgba(255,255,255,0.03);
-        }
-
-        .feature-icon {
-            font-size: 20px;
-            line-height: 1;
-            margin-top: 2px;
-        }
-
-        .feature-text h3 {
-            font-size: 14px;
-            font-weight: 600;
-            margin-bottom: 2px;
-        }
-
-        .feature-text p {
+        .note {
+            margin-top: 12px;
+            padding: 11px 13px;
+            background: var(--sub);
+            border: 1px solid var(--border);
+            border-radius: 12px;
             font-size: 12px;
-            color: var(--text-secondary);
-            line-height: 1.4;
-        }
-
-        .instructions-list {
-            padding-left: 18px;
-            color: var(--text-secondary);
-            font-size: 13px;
-            line-height: 1.6;
-        }
-
-        .instructions-list li {
-            margin-bottom: 8px;
-        }
-
-        .instructions-list strong {
-            color: var(--text-primary);
-        }
-
-        .tip-box {
-            margin-top: 14px;
-            background: rgba(10, 132, 255, 0.08);
-            border: 1px solid rgba(10, 132, 255, 0.2);
-            border-radius: 14px;
-            padding: 12px 14px;
-            font-size: 12px;
-            color: #8ac0ff;
-            line-height: 1.5;
+            color: var(--muted);
+            line-height: 1.45;
         }
 
         .footer {
-            margin-top: 16px;
-            font-size: 12px;
-            color: #555;
             text-align: center;
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
+            font-size: 12px;
+            color: #6b6b76;
+            padding-top: 4px;
         }
 
         .footer a {
-            color: var(--text-secondary);
+            color: var(--muted);
             text-decoration: none;
-        }
-
-        .footer a:hover {
-            text-decoration: underline;
         }
     </style>
 </head>
 <body>
-
     <div class="container">
-        <!-- Главная карточка -->
-        <div class="header-card">
-            <div class="icon-wrapper">
-                <img src="icon.png" alt="Garantgram">
-            </div>
-
+        <div class="card hero">
+            <img class="icon" src="icon.png" alt="Garantgram">
             <h1>Garantgram</h1>
-            <p class="subtitle">Ультимативный клиент Telegram для iOS</p>
+            <p class="subtitle">Монохромный клиент Telegram для iOS</p>
 
-            <div class="badge-row">
-                <div class="badge green"><span>●</span> Ghost Mode</div>
-                <div class="badge green"><span>●</span> No Ads</div>
-                <div class="badge">⚡ Самостоятельное приложение</div>
+            <div class="tags">
+                <span class="tag">Ghost Mode</span>
+                <span class="tag">No Ads</span>
+                <span class="tag">iOS 15.0+</span>
             </div>
 
             <div class="actions">
-                <!-- Скачать IPA -->
-                <a href="https://github.com/Garantka4/Garantgram/releases/latest/download/Garantgram.ipa" class="btn btn-primary">
-                    💾 Скачать Garantgram (.IPA)
+                <a class="btn btn-primary" href="https://github.com/Garantka4/Garantgram/releases/latest/download/Garantgram.ipa">
+                    Скачать Garantgram.ipa
                 </a>
-
-                <!-- Прямая установка (OTA) -->
-                <a href="itms-services://?action=download-manifest&url=https://garantka4.github.io/Garantgram/manifest.plist" class="btn btn-secondary">
-                    ⚡ Установить на iPhone (Safari)
-                </a>
-
-                <!-- Источник для SideStore / Scarlet -->
-                <a href="sidestore://source?url=https://garantka4.github.io/Garantgram/apps.json" class="btn btn-secondary btn-small">
-                    📲 Добавить источник в SideStore / Scarlet
+                <a class="btn btn-secondary" href="sidestore://source?url=https://garantka4.github.io/Garantgram/apps.json">
+                    Добавить источник (SideStore / AltStore)
                 </a>
             </div>
         </div>
 
-        <!-- Ключевые возможности -->
         <div class="card">
-            <h2>⚡ Возможности Garantgram</h2>
-            <div class="features-grid">
-                <div class="feature-item">
-                    <div class="feature-icon">👻</div>
-                    <div class="feature-text">
-                        <h3>Полный Ghost Mode</h3>
-                        <p>Чтение сообщений без отметки («одна галочка»), скрытие онлайна и статуса набора текста.</p>
-                    </div>
+            <h2>Возможности</h2>
+            <div class="list">
+                <div class="item">
+                    <strong>Ghost Mode</strong>
+                    <span>Чтение сообщений без отметки, скрытый статус набора текста и анонимный просмотр историй. Отметка прочтения отправляется только при ответе, реакции или нажатии «Прочитать».</span>
                 </div>
-                <div class="feature-item">
-                    <div class="feature-icon">💬</div>
-                    <div class="feature-text">
-                        <h3>Умное прочтение</h3>
-                        <p>Сообщение автоматически отмечается прочитанным при отправке ответа или реакции.</p>
-                    </div>
+                <div class="item">
+                    <strong>Без рекламы</strong>
+                    <span>Спонсорские сообщения отключены на уровне ядра.</span>
                 </div>
-                <div class="feature-item">
-                    <div class="feature-icon">🛡️</div>
-                    <div class="feature-text">
-                        <h3>Блокировка рекламы</h3>
-                        <p>Спонсорские сообщения и промо-блоки вырезаны на уровне ядра.</p>
-                    </div>
-                </div>
-                <div class="feature-item">
-                    <div class="feature-icon">⚡</div>
-                    <div class="feature-text">
-                        <h3>Собственная экосистема</h3>
-                        <p>Garantgram работает как отдельное независимое приложение со своим идентификатором и базой данных.</p>
-                    </div>
+                <div class="item">
+                    <strong>Независимая работа</strong>
+                    <span>Отдельный Bundle ID — ставится рядом с официальным Telegram.</span>
                 </div>
             </div>
         </div>
 
-        <!-- Инструкция по установке -->
         <div class="card">
-            <h2>📲 Как установить на iPhone</h2>
-            <ol class="instructions-list">
-                <li><strong>Через ПК (Самый надёжный способ — 1 минута):</strong>
-                    <br>Скачайте бесплатную программу <a href="https://sideloadly.io" target="_blank" style="color: #fff; text-decoration: underline;">Sideloadly</a>. Подключите iPhone кабелем к компьютеру, перетащите скачанный <code>Garantgram.ipa</code>, введите свой Apple ID и нажмите <strong>Start</strong>.
-                </li>
-                <li><strong>Доверие сертификату на iPhone:</strong>
-                    <br>После установки перейдите в: <strong>Настройки ➔ Основные ➔ VPN и управление устройством</strong>, выберите свой Apple ID и нажмите <strong>«Доверять»</strong>.
-                </li>
-                <li><strong>Режим разработчика (для iOS 16–18+):</strong>
-                    <br>Если система попросит включить режим: <strong>Настройки ➔ Конфиденциальность и безопасность ➔ Режим разработчика ➔ Вкл</strong> (телефон перезагрузится).
-                </li>
+            <h2>Установка</h2>
+            <ol class="steps">
+                <li><strong>С ПК:</strong> установите <code>Garantgram.ipa</code> через <a href="https://sideloadly.io" target="_blank">Sideloadly</a> (бесплатный Apple ID — переподпись раз в 7 дней).</li>
+                <li><strong>С телефона:</strong> подпишите <code>Garantgram.ipa</code> через свой сертификат (ESign, Feather, SideStore) или TrollStore.</li>
+                <li><strong>После установки:</strong> включите доверие профилю в <em>Настройки → Основные → VPN и управление устройством</em>.</li>
             </ol>
-
-            <div class="tip-box">
-                💡 <strong>Подсказка:</strong> Приложение работает независимо от оригинального Telegram. Все чаты синхронизируются через официальные сервера Telegram.
+            <div class="note">
+                Не удаляйте официальный Telegram — он обеспечивает мгновенные push-уведомления.
             </div>
         </div>
 
-        <!-- Подвал -->
         <div class="footer">
-            <div>Garantgram iOS · Автономная сборка на базе Telegram iOS</div>
-            <div><a href="https://github.com/Garantka4/Garantgram" target="_blank">Исходный код на GitHub</a></div>
+            <a href="https://github.com/Garantka4/Garantgram" target="_blank">GitHub · Garantka4/Garantgram</a>
         </div>
     </div>
-
 </body>
 </html>
