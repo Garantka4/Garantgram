@@ -53,7 +53,7 @@ public func dateFillNeedsBlur(theme: PresentationTheme, wallpaper: TelegramWallp
 
 public let defaultServiceBackgroundColor = UIColor(rgb: 0x000000, alpha: 0.2)
 public let defaultPresentationTheme = makeDefaultDayPresentationTheme(serviceBackgroundColor: defaultServiceBackgroundColor, day: false, preview: false)
-public let defaultDayAccentColor = UIColor(rgb: 0xFFFFFF)
+public let defaultDayAccentColor = UIColor(rgb: 0x000000)
 
 public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, title: String?, accentColor: UIColor?, outgoingAccentColor: UIColor?, backgroundColors: [UInt32], bubbleColors: [UInt32], animateBubbleColors: Bool?, wallpaper forcedWallpaper: TelegramWallpaper? = nil, serviceBackgroundColor: UIColor?) -> PresentationTheme {
     if (theme.referenceTheme != .day && theme.referenceTheme != .dayClassic) {
@@ -80,14 +80,21 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
         } else {
             if let accentColor = accentColor, !accentColor.alpha.isZero {
                 let hsb = accentColor.hsb
-                bubbleColors = [UIColor(hue: hsb.0, saturation: (hsb.1 > 0.0 && hsb.2 > 0.0) ? 0.14 : 0.0, brightness: 0.79 + hsb.2 * 0.21, alpha: 1.0).rgb]
-                if let outgoingAccentColor = outgoingAccentColor {
-                    outgoingAccent = outgoingAccentColor
+                let resolvedAccentColor = (hsb.1 < 0.05 && accentColor.lightness > 0.705) ? UIColor(rgb: 0x000000) : accentColor
+                let resolvedHsb = resolvedAccentColor.hsb
+                if resolvedHsb.1 < 0.05 && resolvedHsb.2 < 0.1 {
+                    bubbleColors = [UIColor(rgb: 0xe5e5ea).rgb]
+                    outgoingAccent = outgoingAccentColor ?? UIColor(rgb: 0x000000)
                 } else {
-                    if accentColor.lightness > 0.705 {
-                        outgoingAccent = UIColor(hue: hsb.0, saturation: min(1.0, hsb.1 * 1.1), brightness: min(hsb.2, 0.6), alpha: 1.0)
+                    bubbleColors = [UIColor(hue: resolvedHsb.0, saturation: (resolvedHsb.1 > 0.0 && resolvedHsb.2 > 0.0) ? 0.14 : 0.0, brightness: 0.79 + resolvedHsb.2 * 0.21, alpha: 1.0).rgb]
+                    if let outgoingAccentColor = outgoingAccentColor {
+                        outgoingAccent = outgoingAccentColor
                     } else {
-                        outgoingAccent = accentColor
+                        if resolvedAccentColor.lightness > 0.705 {
+                            outgoingAccent = UIColor(hue: resolvedHsb.0, saturation: min(1.0, resolvedHsb.1 * 1.1), brightness: min(resolvedHsb.2, 0.6), alpha: 1.0)
+                        } else {
+                            outgoingAccent = resolvedAccentColor
+                        }
                     }
                 }
 
@@ -105,10 +112,15 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
     var accentColor = accentColor
     if let initialAccentColor = accentColor, initialAccentColor.lightness > 0.705 {
         let hsb = initialAccentColor.hsb
-        accentColor = UIColor(hue: hsb.0, saturation: min(1.0, hsb.1 * 1.1), brightness: min(hsb.2, 0.6), alpha: 1.0)
+        if hsb.1 < 0.05 {
+            accentColor = UIColor(rgb: 0x000000)
+        } else {
+            accentColor = UIColor(hue: hsb.0, saturation: min(1.0, hsb.1 * 1.1), brightness: min(hsb.2, 0.6), alpha: 1.0)
+        }
     }
     
     if let accentColor = accentColor {
+        let badgeForegroundColor = accentColor.lightness > 0.705 ? UIColor(rgb: 0x000000) : UIColor(rgb: 0xffffff)
         intro = intro.withUpdated(accentTextColor: accentColor)
         rootController = rootController.withUpdated(
             tabBar: rootController.tabBar.withUpdated(selectedIconColor: accentColor, selectedTextColor: accentColor),
@@ -122,9 +134,11 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
             itemBarChart: list.itemBarChart.withUpdated(color1: accentColor)
         )
         chatList = chatList.withUpdated(
-            checkmarkColor: day ? accentColor : nil,
+            checkmarkColor: accentColor,
             unreadBadgeActiveBackgroundColor: accentColor,
-            verifiedIconFillColor: day ? accentColor : nil
+            unreadBadgeActiveTextColor: badgeForegroundColor,
+            verifiedIconFillColor: accentColor,
+            verifiedIconForegroundColor: badgeForegroundColor
         )
         actionSheet = actionSheet.withUpdated(
             standardActionTextColor: accentColor,
@@ -400,7 +414,7 @@ public func makeDefaultDayPresentationTheme(extendingThemeReference: Presentatio
         primaryTextColor: UIColor(rgb: 0x000000),
         accentTextColor: defaultDayAccentColor,
         disabledTextColor: UIColor(rgb: 0xd0d0d0),
-        startButtonColor: UIColor(rgb: 0xFFFFFF),
+        startButtonColor: defaultDayAccentColor,
         dotColor: UIColor(rgb: 0xd9d9d9)
     )
     
@@ -433,9 +447,9 @@ public func makeDefaultDayPresentationTheme(extendingThemeReference: Presentatio
     let rootTabBar = PresentationThemeRootTabBar(
         backgroundColor: rootNavigationBar.blurredBackgroundColor,
         separatorColor: UIColor(rgb: 0xb2b2b2),
-        iconColor: UIColor(rgb: 0x959595),
+        iconColor: UIColor(rgb: 0x8e8e93),
         selectedIconColor: defaultDayAccentColor,
-        textColor: UIColor(rgb: 0x000000, alpha: 0.8),
+        textColor: UIColor(rgb: 0x000000, alpha: 0.5),
         selectedTextColor: defaultDayAccentColor,
         badgeBackgroundColor: UIColor(rgb: 0xff3b30),
         badgeStrokeColor: UIColor(rgb: 0xff3b30),
@@ -557,7 +571,7 @@ public func makeDefaultDayPresentationTheme(extendingThemeReference: Presentatio
         failedForegroundColor: UIColor(rgb: 0xffffff),
         muteIconColor: UIColor(rgb: 0xa7a7ad),
         unreadBadgeActiveBackgroundColor: defaultDayAccentColor,
-        unreadBadgeActiveTextColor: UIColor(rgb: 0x000000),
+        unreadBadgeActiveTextColor: UIColor(rgb: 0xffffff),
         unreadBadgeInactiveBackgroundColor: UIColor(rgb: 0xb6b6bb),
         unreadBadgeInactiveTextColor: UIColor(rgb: 0xffffff),
         reactionBadgeActiveBackgroundColor: UIColor(rgb: 0xFF2D55),
@@ -567,12 +581,12 @@ public func makeDefaultDayPresentationTheme(extendingThemeReference: Presentatio
         sectionHeaderFillColor: .white,
         sectionHeaderTextColor: UIColor(rgb: 0x6d6d72),
         verifiedIconFillColor: defaultDayAccentColor,
-        verifiedIconForegroundColor: UIColor(rgb: 0x000000),
+        verifiedIconForegroundColor: UIColor(rgb: 0xffffff),
         secretIconColor: UIColor(rgb: 0x00b12c),
         pinnedArchiveAvatarColor: PresentationThemeArchiveAvatarColors(backgroundColors: PresentationThemeGradientColors(topColor: UIColor(rgb: 0x72d5fd), bottomColor: UIColor(rgb: 0x2a9ef1)), foregroundColor: UIColor(rgb: 0xffffff)),
         unpinnedArchiveAvatarColor: PresentationThemeArchiveAvatarColors(backgroundColors: PresentationThemeGradientColors(topColor: UIColor(rgb: 0xdedee5), bottomColor: UIColor(rgb: 0xc5c6cc)), foregroundColor: UIColor(rgb: 0xffffff)),
-        onlineDotColor: UIColor(rgb: 0xffffff),
-        storyUnseenColors: PresentationThemeGradientColors(topColor: UIColor(rgb: 0xffffff), bottomColor: UIColor(rgb: 0xe0e0e0)),
+        onlineDotColor: UIColor(rgb: 0x000000),
+        storyUnseenColors: PresentationThemeGradientColors(topColor: UIColor(rgb: 0x000000), bottomColor: UIColor(rgb: 0x48484a)),
         storyUnseenPrivateColors: PresentationThemeGradientColors(topColor: UIColor(rgb: 0x7CD636), bottomColor: UIColor(rgb: 0x26B470)),
         storySeenColors: PresentationThemeGradientColors(topColor: UIColor(rgb: 0xD8D8E1), bottomColor: UIColor(rgb: 0xD8D8E1))
     )

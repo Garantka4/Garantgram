@@ -407,7 +407,8 @@ public func currentPresentationDataAndSettings(accountManager: AccountManager<Te
             }
         }
         
-        let effectiveColors: PresentationThemeAccentColor? = themeSettings.themeSpecificAccentColors[effectiveTheme.index] ?? PresentationThemeAccentColor(baseColor: .green)
+        let defaultFallbackColor: PresentationThemeBaseColor = (effectiveTheme == .builtin(.dayClassic) || effectiveTheme == .builtin(.day)) ? .black : .white
+        let effectiveColors: PresentationThemeAccentColor? = themeSettings.themeSpecificAccentColors[effectiveTheme.index] ?? PresentationThemeAccentColor(baseColor: defaultFallbackColor)
         let theme = makePresentationTheme(mediaBox: accountManager.mediaBox, themeReference: effectiveTheme, baseTheme: preferredBaseTheme, accentColor: effectiveColors?.colorFor(baseTheme: preferredBaseTheme ?? .day), bubbleColors: effectiveColors?.customBubbleColors ?? [], baseColor: effectiveColors?.baseColor) ?? defaultPresentationTheme
         
         var effectiveChatWallpaper: TelegramWallpaper = (themeSettings.themeSpecificChatWallpapers[coloredThemeIndex(reference: effectiveTheme, accentColor: effectiveColors)] ?? themeSettings.themeSpecificChatWallpapers[effectiveTheme.index]) ?? theme.chat.defaultWallpaper
@@ -736,7 +737,8 @@ public func updatedPresentationData(accountManager: AccountManager<TelegramAccou
         
         let contactSettings: ContactSynchronizationSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.contactSynchronizationSettings]?.get(ContactSynchronizationSettings.self) ?? ContactSynchronizationSettings.defaultSettings
         
-        var currentColors: PresentationThemeAccentColor? = themeSettings.themeSpecificAccentColors[themeSettings.theme.index] ?? PresentationThemeAccentColor(baseColor: .green)
+        let defaultCurrentColor: PresentationThemeBaseColor = (themeSettings.theme == .builtin(.dayClassic) || themeSettings.theme == .builtin(.day)) ? .black : .white
+        var currentColors: PresentationThemeAccentColor? = themeSettings.themeSpecificAccentColors[themeSettings.theme.index] ?? PresentationThemeAccentColor(baseColor: defaultCurrentColor)
         if let colors = currentColors, colors.baseColor == .theme {
             currentColors = nil
         }
@@ -770,7 +772,7 @@ public func updatedPresentationData(accountManager: AccountManager<TelegramAccou
                             effectiveColors = themeSettings.themeSpecificAccentColors[automaticTheme.index]
                             
                             if automaticTheme == .builtin(.night) && effectiveColors == nil {
-                                effectiveColors = PresentationThemeAccentColor(baseColor: .green)
+                                effectiveColors = PresentationThemeAccentColor(baseColor: .white)
                             }
                             
                             let themeSpecificWallpaper = (themeSettings.themeSpecificChatWallpapers[coloredThemeIndex(reference: automaticTheme, accentColor: effectiveColors)] ?? themeSettings.themeSpecificChatWallpapers[automaticTheme.index])

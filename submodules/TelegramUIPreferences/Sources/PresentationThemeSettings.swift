@@ -652,10 +652,11 @@ public struct PresentationThemeSettings: Codable {
     }
     
     public static var defaultSettings: PresentationThemeSettings {
+        let blackAccent = PresentationThemeAccentColor(baseColor: .black)
         let whiteAccent = PresentationThemeAccentColor(baseColor: .white)
         let defaultAccentColors: [Int64: PresentationThemeAccentColor] = [
-            PresentationThemeReference.builtin(.dayClassic).index: whiteAccent,
-            PresentationThemeReference.builtin(.day).index: whiteAccent,
+            PresentationThemeReference.builtin(.dayClassic).index: blackAccent,
+            PresentationThemeReference.builtin(.day).index: blackAccent,
             PresentationThemeReference.builtin(.night).index: whiteAccent,
             PresentationThemeReference.builtin(.nightAccent).index: whiteAccent
         ]
