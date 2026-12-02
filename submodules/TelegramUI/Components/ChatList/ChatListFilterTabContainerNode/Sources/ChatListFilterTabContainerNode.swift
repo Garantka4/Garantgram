@@ -276,7 +276,7 @@ private final class ItemNode: ASDisplayNode {
         transition.updateAlpha(node: self.badgeContainerNode, alpha: (isEditing || isDisabled || isReordering || unreadCount == 0) ? 0.0 : 1.0)
         
         let selectionAlpha: CGFloat = selectionFraction * selectionFraction
-        let deselectionAlpha: CGFloat = isDisabled ? 0.5 : 1.0// - selectionFraction
+        let deselectionAlpha: CGFloat = isDisabled ? 0.5 : max(0.0, 1.0 - selectionAlpha)
         
         transition.updateAlpha(node: self.titleNode, alpha: deselectionAlpha)
         transition.updateAlpha(node: self.titleActiveNode, alpha: selectionAlpha)
@@ -302,11 +302,13 @@ private final class ItemNode: ASDisplayNode {
         self.shortTitleActiveNode.visibility = title.enableAnimations
         
         if themeUpdated || titleUpdated {
-            self.titleNode.attributedText = title.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
-            self.titleActiveNode.attributedText = title.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
+            let inactiveTitleColor = presentationData.theme.overallDarkAppearance ? presentationData.theme.chat.inputPanel.panelControlColor : UIColor(rgb: 0x000000, alpha: 0.55)
+            let activeTitleColor = presentationData.theme.list.itemPrimaryTextColor
+            self.titleNode.attributedText = title.attributedString(font: Font.medium(14.0), textColor: inactiveTitleColor)
+            self.titleActiveNode.attributedText = title.attributedString(font: Font.medium(14.0), textColor: activeTitleColor)
             
-            self.shortTitleNode.attributedText = shortTitle.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
-            self.shortTitleActiveNode.attributedText = shortTitle.attributedString(font: Font.medium(14.0), textColor: presentationData.theme.chat.inputPanel.panelControlColor)
+            self.shortTitleNode.attributedText = shortTitle.attributedString(font: Font.medium(14.0), textColor: inactiveTitleColor)
+            self.shortTitleActiveNode.attributedText = shortTitle.attributedString(font: Font.medium(14.0), textColor: activeTitleColor)
         }
         
         if unreadCount != 0 {
@@ -738,7 +740,8 @@ public final class ChatListFilterTabContainerNode: ASDisplayNode {
         let previousContentWidth = self.scrollNode.view.contentSize.width
         
         if self.currentParams?.presentationData.theme !== presentationData.theme {
-            self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: presentationData.theme.chatList.itemHighlightedBackgroundColor)
+            let selectionColor = presentationData.theme.overallDarkAppearance ? presentationData.theme.chatList.itemHighlightedBackgroundColor : UIColor(rgb: 0x000000, alpha: 0.12)
+            self.selectedBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 36.0, color: selectionColor)
         }
         
         if isReordering {

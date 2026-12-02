@@ -11,7 +11,7 @@ private final class RestingBackgroundView: UIVisualEffectView {
         if isDark {
             return [1.082, -0.113, -0.011, 0.0, 0.135, -0.034, 1.003, -0.011, 0.0, 0.135, -0.034, -0.113, 1.105, 0.0, 0.135, 0.0, 0.0, 0.0, 1.0, 0.0]
         } else {
-            return [1.06, -0.02, -0.005, 0.0, -0.03, -0.005, 1.045, -0.005, 0.0, -0.03, -0.005, -0.02, 1.06, 0.0, -0.03, 0.0, 0.0, 0.0, 1.0, 0.0]
+            return [1.06, -0.02, -0.005, 0.0, -0.10, -0.005, 1.045, -0.005, 0.0, -0.10, -0.005, -0.02, 1.06, 0.0, -0.10, 0.0, 0.0, 0.0, 1.0, 0.0]
         }
     }
 
@@ -479,7 +479,7 @@ public final class LiquidLensView: UIView {
             transition.setFrame(view: legacyContentMaskBlobView, frame: effectiveLensFrame)
             transition.setFrame(view: legacyLiftedContentBlobMaskView, frame: effectiveLensFrame)
             
-            legacySelectionView.tintColor = UIColor(white: params.isDark ? 1.0 : 0.0, alpha: params.isDark ? 0.1 : 0.075)
+            legacySelectionView.tintColor = UIColor(white: params.isDark ? 1.0 : 0.0, alpha: params.isDark ? 0.1 : 0.12)
             transition.setFrame(view: legacySelectionView, frame: effectiveLensFrame)
         }
 
