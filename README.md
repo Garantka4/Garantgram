@@ -9,7 +9,6 @@
 [![Release](https://img.shields.io/github/v/release/Garantka4/Garantgram?style=for-the-badge&label=Release&color=111111&labelColor=000000)](https://github.com/Garantka4/Garantgram/releases/latest)
 [![iOS](https://img.shields.io/badge/iOS-15.0%2B-111111?style=for-the-badge&labelColor=000000)](https://github.com/Garantka4/Garantgram)
 [![Download IPA](https://img.shields.io/badge/Download-Garantgram.ipa-ffffff?style=for-the-badge&labelColor=000000)](https://github.com/Garantka4/Garantgram/releases/latest/download/Garantgram.ipa)
-[![Website](https://img.shields.io/badge/Site-garantka4.github.io-111111?style=for-the-badge&labelColor=000000)](https://garantka4.github.io/Garantgram/)
 
 </div>
 
