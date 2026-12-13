@@ -36,6 +36,7 @@ final class ChatMessageContextExtractedContentSource: ContextExtractedContentSou
     
     private weak var chatController: ChatControllerImpl?
     private weak var chatNode: ChatControllerNode?
+    private weak var preferredMessageNode: ChatMessageItemView?
     private let engine: TelegramEngine
     private let message: EngineMessage
     private let selectAll: Bool
@@ -60,9 +61,20 @@ final class ChatMessageContextExtractedContentSource: ContextExtractedContentSou
         |> distinctUntilChanged
     }
     
-    init(chatController: ChatControllerImpl, chatNode: ChatControllerNode, engine: TelegramEngine, message: EngineMessage, selectAll: Bool, centerVertically: Bool = false, keepDefaultContentTouches: Bool = false, snapshot: Bool = false) {
+    init(
+        chatController: ChatControllerImpl,
+        chatNode: ChatControllerNode,
+        engine: TelegramEngine,
+        message: EngineMessage,
+        selectAll: Bool,
+        centerVertically: Bool = false,
+        keepDefaultContentTouches: Bool = false,
+        snapshot: Bool = false,
+        preferredMessageNode: ChatMessageItemView? = nil
+    ) {
         self.chatController = chatController
         self.chatNode = chatNode
+        self.preferredMessageNode = preferredMessageNode
         self.engine = engine
         self.message = message
         self.selectAll = selectAll
@@ -77,9 +89,38 @@ final class ChatMessageContextExtractedContentSource: ContextExtractedContentSou
         guard let chatNode = self.chatNode else {
             return nil
         }
+
+        if let preferredMessageNode = self.preferredMessageNode,
+           preferredMessageNode.item?.content.contains(where: { $0.0.stableId == self.message.stableId }) == true {
+            var isLoaded = false
+            chatNode.historyNode.forEachItemNode { itemNode in
+                if itemNode === preferredMessageNode {
+                    isLoaded = true
+                }
+            }
+            if isLoaded,
+               let contentNode = preferredMessageNode.getMessageContextSourceNode(
+                   stableId: self.selectAll ? nil : self.message.stableId
+               ) {
+                let sourceTransitionSurface = self.snapshot ? nil : chatNode.ensureContextTransitionContainer()
+                let info = ContextControllerTakeViewInfo(
+                    containingItem: .node(contentNode),
+                    contentAreaInScreenSpace: chatNode.convert(chatNode.frameForVisibleArea(), to: nil),
+                    sourceTransitionSurface: sourceTransitionSurface
+                )
+                if self.snapshot, let snapshotView = contentNode.contentNode.view.snapshotContentTree(unhide: false, keepPortals: true, keepTransform: true) {
+                    contentNode.view.superview?.addSubview(snapshotView)
+                    self.snapshotView = snapshotView
+                }
+                return info
+            }
+        }
         
         var result: ContextControllerTakeViewInfo?
         chatNode.historyNode.forEachItemNode { itemNode in
+            guard result == nil else {
+                return
+            }
             guard let itemNode = itemNode as? ChatMessageItemView else {
                 return
             }
@@ -108,9 +149,26 @@ final class ChatMessageContextExtractedContentSource: ContextExtractedContentSou
         guard let chatNode = self.chatNode else {
             return nil
         }
-        
+
+        if let preferredMessageNode = self.preferredMessageNode,
+           preferredMessageNode.item?.content.contains(where: { $0.0.stableId == self.message.stableId }) == true {
+            var isLoaded = false
+            chatNode.historyNode.forEachItemNode { itemNode in
+                if itemNode === preferredMessageNode {
+                    isLoaded = true
+                }
+            }
+            if isLoaded {
+                let sourceTransitionSurface = self.snapshot ? nil : chatNode.ensureContextTransitionContainer()
+                return ContextControllerPutBackViewInfo(contentAreaInScreenSpace: chatNode.convert(chatNode.frameForVisibleArea(), to: nil), sourceTransitionSurface: sourceTransitionSurface)
+            }
+        }
+
         var result: ContextControllerPutBackViewInfo?
         chatNode.historyNode.forEachItemNode { itemNode in
+            guard result == nil else {
+                return
+            }
             guard let itemNode = itemNode as? ChatMessageItemView else {
                 return
             }

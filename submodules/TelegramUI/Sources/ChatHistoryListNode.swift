@@ -1024,11 +1024,10 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         nextClientId += 1
 
         self.rotated = rotated
-        // CoreList is the DEFAULT backend for the rotated history — the bottom-up chat proper, which is
-        // the only surface it has been built and verified against. `rotated` is `false` by default on
-        // this initializer, so every other list built from it (the overlay audio player's playlist, the
-        // shared-context message list, an embedded chat preview) keeps `ListViewImpl` without naming it.
-        var useCoreListBackend = rotated
+        // Keep the established ListViewImpl as the default: CoreList history has had index/identity
+        // desynchronization regressions that can make a message gesture act on a different row.
+        // The experimental setting remains available for explicitly testing CoreList.
+        var useCoreListBackend = false
         if context.sharedContext.immediateExperimentalUISettings.coreListChatBackend {
             useCoreListBackend = true
         }

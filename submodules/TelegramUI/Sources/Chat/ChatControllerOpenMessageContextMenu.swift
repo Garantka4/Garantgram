@@ -317,7 +317,15 @@ extension ChatControllerImpl {
                 if let location = location {
                     source = .location(ChatMessageContextLocationContentSource(controller: self, location: node.view.convert(node.bounds, to: nil).origin.offsetBy(dx: location.x, dy: location.y)))
                 } else {
-                    source = .extracted(ChatMessageContextExtractedContentSource(chatController: self, chatNode: self.chatDisplayNode, engine: self.context.engine, message: message, selectAll: selectAll, keepDefaultContentTouches: keepDefaultContentTouches))
+                    source = .extracted(ChatMessageContextExtractedContentSource(
+                        chatController: self,
+                        chatNode: self.chatDisplayNode,
+                        engine: self.context.engine,
+                        message: message,
+                        selectAll: selectAll,
+                        keepDefaultContentTouches: keepDefaultContentTouches,
+                        preferredMessageNode: node as? ChatMessageItemView
+                    ))
                 }
                 
                 self.canReadHistory.set(false)
