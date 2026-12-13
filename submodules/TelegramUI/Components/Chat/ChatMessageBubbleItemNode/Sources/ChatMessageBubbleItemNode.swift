@@ -7744,7 +7744,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     private var backgroundMaskMode: Bool {
         let hasWallpaper = self.item?.presentationData.theme.wallpaper.hasWallpaper ?? false
         let isPreview = self.item?.presentationData.isPreview ?? false
-        return self.mainContextSourceNode.isExtractedToContextPreview || hasWallpaper || isPreview || !self.disablesComments
+        var hasBubbleBackground = false
+        if let item = self.item, let backgroundNode = item.controllerInteraction.presentationContext.backgroundNode {
+            let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+            hasBubbleBackground = backgroundNode.hasBubbleBackground(for: incoming ? .incoming : .outgoing)
+        }
+        // A solid wallpaper can still have gradient bubbles. Their separate backdrop needs the
+        // bubble silhouette too, otherwise its rectangular bounds show through at the corners.
+        return self.mainContextSourceNode.isExtractedToContextPreview || hasWallpaper || hasBubbleBackground || isPreview || !self.disablesComments
     }
     
     override public func openMessageContextMenu() {
