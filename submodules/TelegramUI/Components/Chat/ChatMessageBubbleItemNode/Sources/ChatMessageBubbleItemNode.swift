@@ -772,8 +772,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     private var contentContainersWrapperNode: ASDisplayNode
     private var contentContainers: [ContentContainer] = []
+    private var contentNodesRevision: UInt64 = 0
     public private(set) var contentNodes: [ChatMessageBubbleContentNode] = [] {
         didSet {
+            self.contentNodesRevision &+= 1
             for case let contentNode as ChatMessageTransferBubbleContentNode in oldValue {
                 contentNode.scrollTiltProvider = nil
             }
@@ -1566,7 +1568,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     private func internalUpdateLayout() {
-        if let inputParams = self.currentInputParams, self.currentApplyParams != nil {
+        if let inputParams = self.currentInputParams, self.currentApplyParams != nil, self.item === inputParams.item {
             let (_, applyLayout) = self.asyncLayout()(inputParams.item, inputParams.params, inputParams.mergedTop, inputParams.mergedBottom, inputParams.dateHeaderAtBottom)
             applyLayout(.None, ListViewItemApply(timestamp: nil), false)
         }
@@ -1599,7 +1601,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         let layoutConstants = self.layoutConstants
         
-        let currentItem = self.appliedItem
+        let contentNodesRevision = self.contentNodesRevision
         let currentForwardInfo = self.appliedForwardInfo
         
         let isSelected = self.selectionNode?.selected
@@ -1633,7 +1635,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 mosaicStatusLayout: mosaicStatusLayout,
                 makeSuggestedPostInfoNodeLayout: makeSuggestedPostInfoNodeLayout,
                 layoutConstants: layoutConstants,
-                currentItem: currentItem,
+                contentNodesRevision: contentNodesRevision,
                 currentForwardInfo: currentForwardInfo,
                 isSelected: isSelected
             )
@@ -1663,7 +1665,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         mosaicStatusLayout: (ChatMessageDateAndStatusNode.Arguments) -> (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation) -> ChatMessageDateAndStatusNode)),
         makeSuggestedPostInfoNodeLayout: ChatMessageSuggestedPostInfoNode.AsyncLayout,
         layoutConstants: ChatMessageItemLayoutConstants,
-        currentItem: ChatMessageItem?,
+        contentNodesRevision: UInt64,
         currentForwardInfo: ChatMessageAppliedForwardInfo?,
         isSelected: Bool?
     ) -> (ListViewItemNodeLayout, (ListViewItemUpdateAnimation, ListViewItemApply, Bool) -> Void) {
@@ -3175,7 +3177,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             for contentItemValue in contentNodeMessagesAndClasses {
                 let contentItem = contentItemValue as (message: Message, type: AnyClass, ChatMessageEntryAttributes, BubbleItemAttributes)
 
-                if currentClass == contentItem.type && currentMessage.stableId == contentItem.message.stableId {
+                if currentClass == contentItem.type && currentMessage.stableId == contentItem.message.stableId && currentContentClassesPropertiesAndLayouts[i].3 == contentItem.3.index {
                     continue findRemoved
                 }
             }
@@ -3191,7 +3193,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             for i in 0 ..< currentContentClassesPropertiesAndLayouts.count {
                 let currentClass: AnyClass = currentContentClassesPropertiesAndLayouts[i].1
                 let contentItem = contentNodeMessagesAndClasses[i] as (message: Message, type: AnyClass, ChatMessageEntryAttributes, BubbleItemAttributes)
-                if currentClass != contentItem.type {
+                if currentClass != contentItem.type || currentContentClassesPropertiesAndLayouts[i].0.stableId != contentItem.message.stableId || currentContentClassesPropertiesAndLayouts[i].3 != contentItem.3.index {
                     updatedContentNodeOrder = true
                     break
                 }
@@ -3883,6 +3885,16 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let disablesComments = !hasInstantVideo
         
         return (layout, { animation, applyInfo, synchronousLoads in
+            guard let node = selfReference.value, node.item === item else {
+                return
+            }
+            // The apply closures target the exact child nodes captured during measurement.
+            // An inline update can replace those children before the list commits this layout.
+            if node.contentNodesRevision != contentNodesRevision {
+                let (_, apply) = node.asyncLayout()(item, params, mergedTop, mergedBottom, dateHeaderAtBottom)
+                apply(.None, applyInfo, synchronousLoads)
+                return
+            }
             return ChatMessageBubbleItemNode.applyLayout(selfReference: selfReference, animation, synchronousLoads,
                 inputParams: (item, params, mergedTop, mergedBottom, dateHeaderAtBottom),
                 params: params,
@@ -5149,7 +5161,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 for index in removedContentNodeIndices.reversed() {
                     if index >= 0 && index < updatedContentNodes.count {
                         let node = updatedContentNodes[index]
-                        if animation.isAnimated {
+                        if animation.isAnimated, let previousMessage = node.item?.message, contentNodeMessagesAndClasses.contains(where: { $0.0.stableId == previousMessage.stableId }) {
                             node.animateRemovalFromBubble(0.2, completion: { [weak node] in
                                 node?.removeFromSupernode()
                             })
