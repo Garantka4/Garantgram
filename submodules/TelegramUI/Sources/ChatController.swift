@@ -394,6 +394,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var recordingModeFeedback: HapticFeedback?
     var recorderFeedback: HapticFeedback?
     var audioRecorderValue: ManagedAudioRecorder?
+    enum VoiceSendState {
+        case idle, reading, enqueued
+    }
+    var voiceSendState: VoiceSendState = .idle
     var audioRecorder = Promise<ManagedAudioRecorder?>()
     var audioRecorderDisposable: Disposable?
     var audioRecorderStatusDisposable: Disposable?
@@ -6615,6 +6619,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         |> deliverOnMainQueue).startStrict(next: { [weak self] audioRecorder in
             if let strongSelf = self {
                 if strongSelf.audioRecorderValue !== audioRecorder {
+                    strongSelf.voiceSendState = .idle
                     strongSelf.audioRecorderValue = audioRecorder
                     strongSelf.lockOrientation = audioRecorder != nil
                     

@@ -265,6 +265,18 @@ extension ChatControllerImpl {
         }
         
         if let audioRecorderValue = self.audioRecorderValue {
+            if self.voiceSendState != .idle {
+                if case .dismiss = action, self.voiceSendState == .reading {
+                    self.recorderDataDisposable.set(nil)
+                    self.chatDisplayNode.updateRecordedMediaDeleted(true)
+                    self.audioRecorder.set(.single(nil))
+                }
+                return
+            }
+            if case .send = updatedAction {
+                self.voiceSendState = .reading
+                self.audioRecorderStatusDisposable?.dispose()
+            }
             switch action {
             case .pause:
                 audioRecorderValue.pause()
@@ -344,14 +356,14 @@ extension ChatControllerImpl {
             case let .send(viewOnce):
                 self.chatDisplayNode.updateRecordedMediaDeleted(false)
                 self.recorderDataDisposable.set((audioRecorderValue.takenRecordedData()
-                |> deliverOnMainQueue).startStrict(next: { [weak self] data in
-                    if let strongSelf = self, let data = data {
-                        if data.duration < 0.5 {
-                            strongSelf.recorderFeedback?.error()
-                            strongSelf.recorderFeedback = nil
-                            strongSelf.audioRecorder.set(.single(nil))
-                            strongSelf.recorderDataDisposable.set(nil)
-                        } else {
+                |> then(.single(nil))
+                |> timeout(10.0, queue: Queue.mainQueue(), alternate: .single(nil))
+                |> take(1)
+                |> deliverOnMainQueue).startStrict(next: { [weak self, weak audioRecorderValue] data in
+                    if let strongSelf = self, let audioRecorderValue, strongSelf.audioRecorderValue === audioRecorderValue, strongSelf.voiceSendState == .reading {
+                        strongSelf.recorderDataDisposable.set(nil)
+                        if let data, data.duration.isFinite, data.duration >= 0.5, !data.compressedData.isEmpty {
+                            strongSelf.voiceSendState = .enqueued
                             let randomId = Int64.random(in: Int64.min ... Int64.max)
                             
                             let resource = LocalFileMediaResource(fileId: randomId)
@@ -360,7 +372,12 @@ extension ChatControllerImpl {
                             let waveformBuffer: Data? = data.waveform
                             
                             let correlationId = Int64.random(in: 0 ..< Int64.max)
-                            var usedCorrelationId = false
+                            let finishRecording: () -> Void = { [weak self, weak audioRecorderValue] in
+                                guard let self, let audioRecorderValue, self.audioRecorderValue === audioRecorderValue else {
+                                    return
+                                }
+                                self.audioRecorder.set(.single(nil))
+                            }
                             
                             var shouldAnimateMessageTransition = strongSelf.chatDisplayNode.shouldAnimateMessageTransition
                             if strongSelf.chatLocation.threadId == nil, let channel = strongSelf.presentationInterfaceState.renderedPeer?.peer as? TelegramChannel, channel.isMonoForum, let linkedMonoforumId = channel.linkedMonoforumId, let mainChannel = strongSelf.presentationInterfaceState.renderedPeer?.peers[linkedMonoforumId] as? TelegramChannel, mainChannel.hasPermission(.manageDirect) {
@@ -368,15 +385,11 @@ extension ChatControllerImpl {
                             }
                             
                             if shouldAnimateMessageTransition, let textInputPanelNode = strongSelf.chatDisplayNode.textInputPanelNode, let micButton = textInputPanelNode.micButton {
-                                usedCorrelationId = true
                                 strongSelf.chatDisplayNode.messageTransitionNode.add(correlationId: correlationId, source: .audioMicInput(ChatMessageTransitionNodeImpl.Source.AudioMicInput(micButton: micButton)), initiated: {
-                                    guard let strongSelf = self else {
-                                        return
-                                    }
-                                    strongSelf.audioRecorder.set(.single(nil))
+                                    Queue.mainQueue().justDispatch { finishRecording() }
                                 })
                             } else {
-                                strongSelf.audioRecorder.set(.single(nil))
+                                finishRecording()
                             }
                             
                             strongSelf.chatDisplayNode.setupSendActionOnViewUpdate({
@@ -387,7 +400,17 @@ extension ChatControllerImpl {
                                         $0.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil).withUpdatedSendMessageEffect(nil).withUpdatedPostSuggestionState(nil) }
                                     })
                                 }
-                            }, usedCorrelationId ? correlationId : nil)
+                            }, correlationId)
+                            // A scheduled or offscreen message may never produce a visible row.
+                            Queue.mainQueue().after(1.0) { [weak self] in
+                                guard let self else { return }
+                                self.chatDisplayNode.messageTransitionNode.cancelPendingVoice(correlationId: correlationId)
+                                if self.chatDisplayNode.historyNode.layoutActionOnViewTransition?.1 == correlationId {
+                                    self.chatDisplayNode.historyNode.layoutActionOnViewTransition = nil
+                                    self.layoutActionOnViewTransitionAction = nil
+                                }
+                                finishRecording()
+                            }
                             
                             var attributes: [EngineMessage.Attribute] = []
                             if viewOnce {
@@ -398,7 +421,10 @@ extension ChatControllerImpl {
                             
                             strongSelf.recorderFeedback?.tap()
                             strongSelf.recorderFeedback = nil
-                            strongSelf.recorderDataDisposable.set(nil)
+                        } else {
+                            strongSelf.recorderFeedback?.error()
+                            strongSelf.recorderFeedback = nil
+                            strongSelf.audioRecorder.set(.single(nil))
                         }
                     }
                 }))

@@ -34,13 +34,7 @@ public final class ListViewTransactionQueue {
             }
             isCompleted = true
             
-            if Thread.isMainThread {
-                self?.endTransaction()
-            } else {
-                Queue.mainQueue().async {
-                    self?.endTransaction()
-                }
-            }
+            self?.endTransaction()
         }
         
         currentTransaction(onComplete)
@@ -48,14 +42,13 @@ public final class ListViewTransactionQueue {
     
     private func endTransaction() {
         precondition(Thread.isMainThread)
-        Queue.mainQueue().async { [self] in
-            self.transactionCompleted()
-            if !self.transactions.isEmpty {
-                let _ = self.transactions.removeFirst()
-            }
-            
-            if !self.transactions.isEmpty {
-                self.runCurrentTransaction()
+        self.transactionCompleted()
+        self.transactions.removeFirst()
+        if !self.transactions.isEmpty {
+            // Queue.async runs inline on main. Yield between queued transactions
+            // so synchronous layout callbacks cannot recursively drain the list.
+            Queue.mainQueue().justDispatch { [weak self] in
+                self?.runCurrentTransaction()
             }
         }
     }

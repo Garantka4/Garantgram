@@ -2643,7 +2643,15 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     }
                 }
                 
-                var forceUpdateAll = false
+                // Interactive diffs already compare entries and associated data.
+                // Avoid synchronously measuring the entire history for each send.
+                var forceUpdateAll = !isSavedMusic
+                if case .InteractiveChanges = reason, !switchedToAnotherSource, !resetScrolling,
+                   let previous, previous.id == processedView.id,
+                   previous.filteredEntries.count < processedView.filteredEntries.count,
+                   previous.lastHeaderId == processedView.lastHeaderId {
+                    forceUpdateAll = false
+                }
                 if let previous = previous, previous.associatedData.isPremium != processedView.associatedData.isPremium {
                     forceUpdateAll = true
                 }
@@ -2672,7 +2680,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     }
                 }
                 
-                var rawTransition = preparedChatHistoryViewTransition(from: previous, to: processedView, reason: reason, reverse: reverse, chatLocation: chatLocation, source: source, controllerInteraction: controllerInteraction, scrollPosition: updatedScrollPosition, scrollAnimationCurve: scrollAnimationCurve, initialData: initialData?.initialData, keyboardButtonsMessage: keyboardButtonsMessage, cachedData: initialData?.cachedData, cachedDataMessages: initialData?.cachedDataMessages, readStateData: initialData?.readStateData, flashIndicators: flashIndicators, updatedMessageSelection: previousSelectedMessages != selectedMessages, messageTransitionNode: messageTransitionNode(), allUpdated: !isSavedMusic || forceUpdateAll)
+                var rawTransition = preparedChatHistoryViewTransition(from: previous, to: processedView, reason: reason, reverse: reverse, chatLocation: chatLocation, source: source, controllerInteraction: controllerInteraction, scrollPosition: updatedScrollPosition, scrollAnimationCurve: scrollAnimationCurve, initialData: initialData?.initialData, keyboardButtonsMessage: keyboardButtonsMessage, cachedData: initialData?.cachedData, cachedDataMessages: initialData?.cachedDataMessages, readStateData: initialData?.readStateData, flashIndicators: flashIndicators, updatedMessageSelection: previousSelectedMessages != selectedMessages, messageTransitionNode: messageTransitionNode(), allUpdated: forceUpdateAll)
                 if !updatedScrollPositionHolds, let scrollToItem = rawTransition.scrollToItem {
                     rawTransition.scrollToItem = scrollToItem.withHold(.none)
                 }
@@ -4768,7 +4776,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     }
 
                     if !foundItemNodes.isEmpty {
-                        strongSelf.currentSendAnimationCorrelationIds = nil
+                        let remaining = currentSendAnimationCorrelationIds.subtracting(foundItemNodes.keys)
+                        strongSelf.currentSendAnimationCorrelationIds = remaining.isEmpty ? nil : remaining
                         strongSelf.animationCorrelationMessagesFound?(foundItemNodes)
                     }
                 }
@@ -4828,20 +4837,22 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         if let (layoutActionOnViewTransition, layoutCorrelationId) = self.layoutActionOnViewTransition {
             var foundCorrelationMessage = false
             if let layoutCorrelationId = layoutCorrelationId {
-                itemSearch: for item in transition.insertItems {
-                    if let messageItem = item.item as? ChatMessageItem {
+                func matches(_ item: ListViewItem) -> Bool {
+                    if let messageItem = item as? ChatMessageItem {
                         for (message, _) in messageItem.content {
                             for attribute in message.attributes {
                                 if let attribute = attribute as? OutgoingMessageInfoAttribute {
                                     if attribute.correlationId == layoutCorrelationId {
-                                        foundCorrelationMessage = true
-                                        break itemSearch
+                                        return true
                                     }
                                 }
                             }
                         }
                     }
+                    return false
                 }
+                foundCorrelationMessage = transition.insertItems.contains { matches($0.item) }
+                    || transition.updateItems.contains { matches($0.item) }
             } else {
                 foundCorrelationMessage = true
             }
@@ -4849,7 +4860,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             if foundCorrelationMessage {
                 self.layoutActionOnViewTransition = nil
                 let (mappedTransition, updateSizeAndInsets) = layoutActionOnViewTransition(transition)
-                self.listView.chatHistoryTransaction(deleteIndices: mappedTransition.deleteItems, insertIndicesAndItems: transition.insertItems, updateIndicesAndItems: transition.updateItems, options: mappedTransition.options.union(.Synchronous), scrollToItem: mappedTransition.scrollToItem, updateSizeAndInsets: updateSizeAndInsets, stationaryItemRange: mappedTransition.stationaryItemRange, updateOpaqueState: ChatHistoryTransactionOpaqueState(historyView: transition.historyView), completion: { result in
+                self.listView.chatHistoryTransaction(deleteIndices: mappedTransition.deleteItems, insertIndicesAndItems: mappedTransition.insertItems, updateIndicesAndItems: mappedTransition.updateItems, options: mappedTransition.options.union(.Synchronous), scrollToItem: mappedTransition.scrollToItem, updateSizeAndInsets: updateSizeAndInsets, stationaryItemRange: mappedTransition.stationaryItemRange, updateOpaqueState: ChatHistoryTransactionOpaqueState(historyView: mappedTransition.historyView), completion: { result in
                     completion(true, result)
                 })
             } else {

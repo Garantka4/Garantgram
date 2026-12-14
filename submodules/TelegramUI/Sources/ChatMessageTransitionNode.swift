@@ -1052,9 +1052,12 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
                             })
 
                             self.containerNode.layer.animatePosition(from: CGPoint(x: sourceAbsoluteRect.midX - targetAbsoluteRect.midX, y: 0.0), to: CGPoint(), duration: horizontalDuration, delay: delay, timingFunction: self.parameters.horizontalCurve.timingFunction, mediaTimingFunction: self.parameters.horizontalCurve.mediaTimingFunction, additive: true)
+                            return
                         }
                     }
                 }
+                // No mic container or file node: no layer completion will run.
+                self.endAnimation()
             case let .videoMessage(videoMessage):
                 let combinedTransition = CombinedTransition(horizontal: .animated(duration: horizontalDuration, curve: self.parameters.horizontalCurve), vertical: .animated(duration: verticalDuration, curve: self.parameters.verticalCurve))
 
@@ -1354,15 +1357,17 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
             }
             
             for (correlationId, itemNode) in itemNodeAndCorrelationIds {
-                if let (currentSource, initiated) = strongSelf.currentPendingItems[correlationId] {
+                if let (currentSource, initiated) = strongSelf.currentPendingItems.removeValue(forKey: correlationId) {
                     strongSelf.beginAnimation(itemNode: itemNode, source: currentSource)
                     initiated()
                 }
             }
-            
-            if itemNodeAndCorrelationIds.count == strongSelf.currentPendingItems.count {
-                strongSelf.currentPendingItems = [:]
-            }
+        }
+    }
+
+    func cancelPendingVoice(correlationId: Int64) {
+        if self.currentPendingItems.removeValue(forKey: correlationId) != nil {
+            self.listNode.setCurrentSendAnimationCorrelationIds(nil)
         }
     }
 

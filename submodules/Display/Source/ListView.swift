@@ -2089,8 +2089,10 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
             }
             
             var remapInsertion: [Int: Int] = [:]
-            
-            for i in 0 ..< state.nodes.count {
+
+            // Insertions shift indices upwards. Move the last frame first so each
+            // stationary anchor keeps its own pre-transaction position.
+            for i in (0 ..< state.nodes.count).reversed() {
                 if let index = state.nodes[i].index {
                     var indexOffset = 0
                     for insertedItem in sortedIndicesAndItems {
@@ -2366,7 +2368,10 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         if state.nodes.count > 1000 {
             print("state.nodes.count > 1000")
         }
-        
+
+        // A gap in an out-of-order snapshot can point back to an existing row.
+        // Inserting it again would keep the synchronous fill loop alive forever.
+        var occupiedIndices = Set(state.nodes.compactMap { $0.index })
         while true {
             if self.items.count == 0 {
                 completion(state, operations)
@@ -2388,6 +2393,11 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                 
                 if let insertionItemIndexAndDirection = insertionItemIndexAndDirection {
                     let index = insertionItemIndexAndDirection.0
+                    guard self.items.indices.contains(index), occupiedIndices.insert(index).inserted else {
+                        assertionFailure("Invalid list insertion point \(index)")
+                        completion(state, operations)
+                        break
+                    }
                     let threadId = pthread_self()
                     var tailRecurse = false
                     self.nodeForItem(synchronous: synchronous, synchronousLoads: synchronousLoads, item: self.items[index], previousNode: previousNodes[index], index: index, neighbors: self.neighbors(at: index), params: ListViewItemLayoutParams(width: state.visibleSize.width, leftInset: state.insets.left, rightInset: state.insets.right, availableHeight: state.visibleSize.height - state.insets.top - state.insets.bottom), updateAnimationIsAnimated: animated, updateAnimationIsCrossfade: false, customAnimationTransition: customAnimationTransition, completion: { (node, layout, apply) in

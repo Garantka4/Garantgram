@@ -913,9 +913,10 @@ extension ChatControllerImpl {
                 self.chatDisplayNode.historyNode.pinToTopStableId = nil
             }
             self.chatDisplayNode.historyNode.layoutActionOnViewTransition = ({ [weak self] transition in
-                f()
+                let action = self?.layoutActionOnViewTransitionAction
+                self?.layoutActionOnViewTransitionAction = nil
+                action?()
                 if let strongSelf = self, let validLayout = strongSelf.validLayout {
-                    strongSelf.layoutActionOnViewTransitionAction = nil
                     
                     var mappedTransition: (ChatHistoryListViewTransition, ListViewUpdateSizeAndInsets?)?
                     
@@ -962,7 +963,7 @@ extension ChatControllerImpl {
                                     maxInsertedItem = item.index
                                 }
                                 insertedIndex = item.index
-                                insertItems.append(ChatHistoryListViewInsertItem(index: item.index, previousIndex: item.previousIndex, stableId: item.stableId, item: item.item, directionHint: item.directionHint == .Down ? .Up : nil))
+                                insertItems.append(ChatHistoryListViewInsertItem(index: item.index, previousIndex: item.previousIndex, stableId: item.stableId, item: item.item, directionHint: item.directionHint == .Down ? .Up : nil, forceAnimateInsertion: item.forceAnimateInsertion))
                             }
 
                             if isScheduledMessages, let insertedIndex {
@@ -979,6 +980,10 @@ extension ChatControllerImpl {
                             if let maxInsertedItem = maxInsertedItem {
                                 stationaryItemRange = (maxInsertedItem + 1, Int.max)
                             }
+                        } else {
+                            insertItems = transition.insertItems
+                            stationaryItemRange = transition.stationaryItemRange
+                            scrollToItem = transition.scrollToItem
                         }
                         
                         mappedTransition = (ChatHistoryListViewTransition(historyView: transition.historyView, deleteItems: deleteItems, insertItems: insertItems, updateItems: transition.updateItems, options: options, scrollToItem: scrollToItem, stationaryItemRange: stationaryItemRange, initialData: transition.initialData, keyboardButtonsMessage: transition.keyboardButtonsMessage, cachedData: transition.cachedData, cachedDataMessages: transition.cachedDataMessages, readStateData: transition.readStateData, scrolledToIndex: transition.scrolledToIndex, scrolledToSomeIndex: transition.scrolledToSomeIndex, peerType: transition.peerType, networkType: transition.networkType, animateIn: false, reason: transition.reason, flashIndicators: transition.flashIndicators, animateFromPreviousFilter: false), updateSizeAndInsets)
