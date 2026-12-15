@@ -966,8 +966,8 @@ final class PhoneConfirmationController: ViewController {
             let numberSize = self.phoneSourceNode.updateLayout(layout.size)
             self.phoneSourceNode.frame = CGRect(origin: CGPoint(x: numberFrame.minX, y: numberFrame.midY - numberSize.height / 2.0), size: numberSize)
             
-            let targetScale = codeSize.height / self.codeTargetNode.frame.height
-            let sourceScale = self.codeTargetNode.frame.height / codeSize.height
+            let targetScale = max(1.0, codeSize.height) / max(1.0, self.codeTargetNode.frame.height)
+            let sourceScale = 1.0 / targetScale
             
             self.codeSourceNode.layer.animateScale(from: 1.0, to: sourceScale, duration: duration)
             self.codeSourceNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: duration)
@@ -1015,8 +1015,8 @@ final class PhoneConfirmationController: ViewController {
             let numberSize = self.phoneSourceNode.updateLayout(self.frame.size)
             self.phoneSourceNode.frame = CGRect(origin: CGPoint(x: numberFrame.minX, y: numberFrame.midY - numberSize.height / 2.0), size: numberSize)
             
-            let targetScale = codeSize.height / self.codeTargetNode.frame.height
-            let sourceScale = self.codeTargetNode.frame.height / codeSize.height
+            let targetScale = max(1.0, codeSize.height) / max(1.0, self.codeTargetNode.frame.height)
+            let sourceScale = 1.0 / targetScale
             
             self.codeSourceNode.layer.animateScale(from: sourceScale, to: 1.0, duration: duration)
             self.codeSourceNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: duration)
@@ -1162,23 +1162,30 @@ final class PhoneConfirmationController: ViewController {
         self.displayNodeDidLoad()
         
         self.controllerNode.proceed = { [weak self] in
-            self?.proceed()
+            guard let self, !self.inProgress, !self.isDismissed else { return }
+            self.proceed()
         }
         self.controllerNode.cancel = { [weak self] in
-            if let strongSelf = self, let sourceController = strongSelf.sourceController {
-                strongSelf.controllerNode.animateOut(codeNode: sourceController.codeNode, numberNode: sourceController.numberNode, buttonNode: sourceController.buttonNode, completion: { [weak self] in
-                    self?.dismiss()
-                })
-            }
+            guard let self, !self.inProgress else { return }
+            self.dismissAnimated()
         }
     }
     
     func dismissAnimated() {
-        self.controllerNode.cancel()
+        guard !self.isDismissed else { return }
+        self.isDismissed = true
+        guard let sourceController = self.sourceController else {
+            self.dismiss()
+            return
+        }
+        self.controllerNode.animateOut(codeNode: sourceController.codeNode, numberNode: sourceController.numberNode, buttonNode: sourceController.buttonNode, completion: { [weak self] in
+            self?.dismiss()
+        })
     }
     
     func transitionOut() {
-        self.controllerNode.cancel()
+        guard !self.isDismissed else { return }
+        self.dismissAnimated()
         
         let transition = ContainedViewLayoutTransition.animated(duration: 0.5, curve: .spring)
         transition.updatePosition(layer: self.view.layer, position: CGPoint(x: self.view.center.x - self.view.frame.width, y: self.view.center.y))
@@ -1186,7 +1193,7 @@ final class PhoneConfirmationController: ViewController {
     
     private var didPlayAppearanceAnimation = false
     override public func viewDidAppear(_ animated: Bool) {
-        if !self.didPlayAppearanceAnimation {
+        if !self.isDismissed && !self.didPlayAppearanceAnimation {
             self.didPlayAppearanceAnimation = true
             if let sourceController = self.sourceController {
                 self.controllerNode.animateIn(codeNode: sourceController.codeNode, numberNode: sourceController.numberNode, buttonNode: sourceController.buttonNode)

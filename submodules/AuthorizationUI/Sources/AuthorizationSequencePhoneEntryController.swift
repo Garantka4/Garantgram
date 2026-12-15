@@ -59,6 +59,9 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     var accountUpdated: ((UnauthorizedAccount) -> Void)?
     
     weak var confirmationController: PhoneConfirmationController?
+    private var passkeyRequestId = 0
+    private var passkeyController: ASAuthorizationController?
+    private weak var passkeyWindow: UIWindow?
     
     private let termsDisposable = MetaDisposable()
     
@@ -161,7 +164,7 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
             guard let self else {
                 return
             }
-            self.loadAndPresentPasskey(force: true)
+            self.loadAndPresentPasskey()
         }
         
         if let (code, name, number) = self.currentData {
@@ -200,11 +203,16 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
             self.controllerNode.updateCountryCode()
         }
         
-        self.loadAndPresentPasskey(force: false)
+        if #available(iOS 16.0, *), self.loginWithPasskey != nil {
+            self.controllerNode.updateDisplayPasskeyLoginOption()
+        }
     }
     
-    private func loadAndPresentPasskey(force: Bool) {
+    private func loadAndPresentPasskey() {
         if #available(iOS 16.0, *) {
+            guard !self.inProgress, self.confirmationController == nil, self.passkeyController == nil else { return }
+            self.passkeyRequestId += 1
+            let requestId = self.passkeyRequestId
             Task { @MainActor [weak self] in
                 guard let self, let account = self.account else {
                     return
@@ -221,6 +229,10 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
                 
                 let engine = TelegramEngineUnauthorized(account: account)
                 let passkeyDataString = await engine.auth.requestPasskeyLoginData(apiId: self.apiId, apiHash: self.apiHash).get()
+                guard self.passkeyRequestId == requestId, !self.inProgress, self.confirmationController == nil,
+                      let window = self.viewIfLoaded?.window, self.account === account else {
+                    return
+                }
                 guard let passkeyDataString, let passkeyData = passkeyDataString.data(using: .utf8) else {
                     return
                 }
@@ -246,18 +258,18 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
                 let authController = ASAuthorizationController(authorizationRequests: [platformKeyRequest])
                 authController.delegate = self
                 authController.presentationContextProvider = self
-                if force {
-                    authController.performRequests()
-                } else {
-                    authController.performRequests(options: [.preferImmediatelyAvailableCredentials])
-                }
+                self.passkeyWindow = window
+                self.passkeyController = authController
+                authController.performRequests()
             }
         }
     }
     
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
         Task { @MainActor [weak self] in
-            guard let self, let account = self.account else {
+            guard let self, self.passkeyController === controller else { return }
+            self.passkeyController = nil
+            guard let account = self.account, !self.inProgress, self.confirmationController == nil, self.viewIfLoaded?.window != nil else {
                 return
             }
             
@@ -305,6 +317,8 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     }
 
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: any Error) {
+        guard self.passkeyController === controller else { return }
+        self.passkeyController = nil
         if (error as NSError).domain == "com.apple.AuthenticationServices.AuthorizationError" && (error as NSError).code == 1001 {
             self.controllerNode.updateDisplayPasskeyLoginOption()
             if let validLayout = self.validLayout {
@@ -314,10 +328,7 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     }
     
     public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        guard let windowScene = self.view.window?.windowScene else {
-            preconditionFailure()
-        }
-        return ASPresentationAnchor(windowScene: windowScene)
+        return self.passkeyWindow ?? self.viewIfLoaded?.window ?? UIWindow(frame: .zero)
     }
     
     public func updateCountryCode() {
@@ -351,6 +362,9 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     
     override public func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        self.passkeyRequestId += 1
+        self.passkeyController?.delegate = nil
+        self.passkeyController = nil
         
         if let confirmationController = self.confirmationController {
             confirmationController.transitionOut()
@@ -383,9 +397,10 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
     }
     
     @objc func nextPressed() {
-        guard self.confirmationController == nil else {
+        guard !self.inProgress, self.confirmationController == nil, self.passkeyController == nil else {
             return
         }
+        self.passkeyRequestId += 1
         let (_, _, number) = self.controllerNode.codeAndNumber
         if !number.isEmpty {
             let logInNumber = cleanPhoneNumber(self.controllerNode.currentNumber, removePlus: true)

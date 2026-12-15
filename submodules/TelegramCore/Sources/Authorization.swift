@@ -89,27 +89,11 @@ func storeFutureLoginToken(accountManager: AccountManager<TelegramAccountManager
         tokens.removeAll()
         #endif
         
-        var cloudValue: [Data] = []
-        if let list = NSUbiquitousKeyValueStore.default.object(forKey: "T_SLTokens") as? [String] {
-            cloudValue = list.compactMap { string -> Data? in
-                guard let stringData = string.data(using: .utf8) else {
-                    return nil
-                }
-                return Data(base64Encoded: stringData)
-            }
-        }
-        for data in cloudValue {
-            if !tokens.contains(data) {
-                tokens.insert(data, at: 0)
-            }
-        }
+        // Garantgram is distributed without the iCloud key-value store entitlement.
         tokens.insert(token, at: 0)
         if tokens.count > 20 {
             tokens.removeLast(tokens.count - 20)
         }
-        
-        NSUbiquitousKeyValueStore.default.set(tokens.map { $0.base64EncodedString() }, forKey: "T_SLTokens")
-        NSUbiquitousKeyValueStore.default.synchronize()
         
         transaction.setStoredLoginTokens(tokens)
     }).start()
@@ -142,27 +126,12 @@ func sendFirebaseAuthorizationCode(network: Network, phoneNumber: String, apiId:
 }
 
 public func sendAuthorizationCode(accountManager: AccountManager<TelegramAccountManagerTypes>, account: UnauthorizedAccount, phoneNumber: String, apiId: Int32, apiHash: String, pushNotificationConfiguration: AuthorizationCodePushNotificationConfiguration?, firebaseSecretStream: Signal<[String: String], NoError>, syncContacts: Bool, disableAuthTokens: Bool = false, forcedPasswordSetupNotice: @escaping (Int32) -> (NoticeEntryKey, CodableEntry)?) -> Signal<SendAuthorizationCodeResult, AuthorizationCodeRequestError> {
-    var cloudValue: [Data] = []
-    if let list = NSUbiquitousKeyValueStore.default.object(forKey: "T_SLTokens") as? [String] {
-        cloudValue = list.compactMap { string -> Data? in
-            guard let stringData = string.data(using: .utf8) else {
-                return nil
-            }
-            return Data(base64Encoded: stringData)
-        }
-    }
     return accountManager.transaction { transaction -> [Data] in
         return transaction.getStoredLoginTokens()
     }
     |> castError(AuthorizationCodeRequestError.self)
     |> mapToSignal { localAuthTokens -> Signal<SendAuthorizationCodeResult, AuthorizationCodeRequestError> in
         var authTokens = localAuthTokens
-        
-        for data in cloudValue {
-            if !authTokens.contains(data) {
-                authTokens.insert(data, at: 0)
-            }
-        }
         
         if disableAuthTokens {
             authTokens.removeAll()
@@ -198,9 +167,11 @@ public func sendAuthorizationCode(accountManager: AccountManager<TelegramAccount
         }
         |> `catch` { error -> Signal<(SendCodeResult, UnauthorizedAccount), MTRpcError> in
             switch MatchString(error.errorDescription ?? "") {
-                case Regex("(PHONE_|USER_|NETWORK_)MIGRATE_(\\d+)"):
-                    let range = error.errorDescription.range(of: "MIGRATE_")!
-                    let updatedMasterDatacenterId = Int32(error.errorDescription[range.upperBound ..< error.errorDescription.endIndex])!
+                case Regex("^(PHONE_|USER_|NETWORK_)MIGRATE_([0-9]+)$"):
+                    guard let description = error.errorDescription, let suffix = description.split(separator: "_").last,
+                          let updatedMasterDatacenterId = Int32(suffix), updatedMasterDatacenterId > 0 else {
+                        return .fail(error)
+                    }
                     let updatedAccount = account.changedMasterDatacenterId(accountManager: accountManager, masterDatacenterId: updatedMasterDatacenterId)
                     return updatedAccount
                     |> mapToSignalPromotingError { updatedAccount -> Signal<(SendCodeResult, UnauthorizedAccount), MTRpcError> in
@@ -228,7 +199,8 @@ public func sendAuthorizationCode(accountManager: AccountManager<TelegramAccount
             }
         }
         |> `catch` { error -> Signal<(SendCodeResult, UnauthorizedAccount), AuthorizationCodeRequestError> in
-            if error.errorDescription.hasPrefix("FLOOD_WAIT") {
+            guard let description = error.errorDescription else { return .fail(.generic(info: nil)) }
+            if description.hasPrefix("FLOOD_WAIT") {
                 return .fail(.limitExceeded)
             } else if error.errorDescription == "PHONE_NUMBER_INVALID" {
                 return .fail(.invalidPhoneNumber)
@@ -241,7 +213,8 @@ public func sendAuthorizationCode(accountManager: AccountManager<TelegramAccount
             } else if error.errorDescription == "SESSION_PASSWORD_NEEDED" {
                 return account.network.request(Api.functions.account.getPassword(), automaticFloodWait: false)
                 |> mapError { error -> AuthorizationCodeRequestError in
-                    if error.errorDescription.hasPrefix("FLOOD_WAIT") {
+                    guard let description = error.errorDescription else { return .generic(info: nil) }
+                    if description.hasPrefix("FLOOD_WAIT") {
                         return .limitExceeded
                     } else {
                         return .generic(info: (Int(error.errorCode), error.errorDescription))
@@ -360,8 +333,8 @@ public func sendAuthorizationCode(accountManager: AccountManager<TelegramAccount
                             }
                         }
                         transaction.setState(UnauthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, contents: .confirmationCodeEntry(number: phoneNumber, type: parsedType, hash: phoneCodeHash, timeout: codeTimeout, nextType: parsedNextType, syncContacts: syncContacts, previousCodeEntry: previousCodeEntry, usePrevious: false)))
-                    case .sentCodePaymentRequired:
-                        return .never()
+                    case let .sentCodePaymentRequired(payment):
+                        transaction.setState(UnauthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, contents: .payment(number: phoneNumber, codeHash: payment.phoneCodeHash, storeProduct: payment.storeProduct, premiumDays: payment.premiumDays, supportEmailAddress: payment.supportEmailAddress, supportEmailSubject: payment.supportEmailSubject, syncContacts: syncContacts)))
                     case let .sentCodeSuccess(sentCodeSuccessData):
                         let authorization = sentCodeSuccessData.authorization
                         switch authorization {
@@ -388,7 +361,7 @@ public func sendAuthorizationCode(accountManager: AccountManager<TelegramAccount
                             }
                             |> castError(AuthorizationCodeRequestError.self)
                         case .authorizationSignUpRequired:
-                            return .never()
+                            return .fail(.generic(info: nil))
                         }
                     }
                     return .single(.sentCode(account))

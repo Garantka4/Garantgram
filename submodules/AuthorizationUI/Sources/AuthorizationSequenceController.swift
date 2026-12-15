@@ -197,24 +197,29 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
                 strongSelf.inAppPurchaseManager = InAppPurchaseManager(engine: .unauthorized(strongSelf.engine))
             }
             controller.loginWithNumber = { [weak self, weak controller] number, syncContacts in
-                guard let self else {
+                guard let self, let controller, !controller.inProgress, self.viewControllers.last === controller else {
                     return
                 }
-                controller?.inProgress = true
+                controller.inProgress = true
                 
                 let disableAuthTokens = self.sharedContext.immediateExperimentalUISettings.disableReloginTokens
                 let authorizationPushConfiguration = self.sharedContext.authorizationPushConfiguration
-                |> take(1)
+                |> then(.single(nil))
                 |> timeout(2.0, queue: .mainQueue(), alternate: .single(nil))
+                |> take(1)
                 let _ = (authorizationPushConfiguration
-                |> deliverOnMainQueue).startStandalone(next: { [weak self] authorizationPushConfiguration in
-                    if let strongSelf = self {
+                |> deliverOnMainQueue).startStandalone(next: { [weak self, weak controller] authorizationPushConfiguration in
+                    if let strongSelf = self, let controller {
+                        guard strongSelf.viewControllers.last === controller else {
+                            controller.inProgress = false
+                            return
+                        }
                         strongSelf.actionDisposable.set((sendAuthorizationCode(accountManager: strongSelf.sharedContext.accountManager, account: strongSelf.account, phoneNumber: number, apiId: strongSelf.apiId, apiHash: strongSelf.apiHash, pushNotificationConfiguration: authorizationPushConfiguration, firebaseSecretStream: strongSelf.sharedContext.firebaseSecretStream, syncContacts: syncContacts, disableAuthTokens: disableAuthTokens, forcedPasswordSetupNotice: { value in
                             guard let entry = EngineCodableEntry(ApplicationSpecificCounterNotice(value: value)) else {
                                 return nil
                             }
                             return (ApplicationSpecificNotice.forcedPasswordSetupKey(), entry)
-                        }) |> deliverOnMainQueue).startStrict(next: { [weak self] result in
+                        }) |> deliverOnMainQueue).startStrict(next: { [weak self, weak controller] result in
                             if let strongSelf = self {
                                 switch result {
                                 case let .sentCode(account):
@@ -225,9 +230,10 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
                                     break
                                 }
                             }
-                        }, error: { error in
+                        }, error: { [weak self, weak controller] error in
                             if let strongSelf = self, let controller = controller {
                                 controller.inProgress = false
+                                guard strongSelf.viewControllers.last === controller else { return }
                                 
                                 let text: String
                                 var actions: [TextAlertAction] = []
@@ -360,7 +366,9 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
                 }))
             }
         }
-        controller.updateData(countryCode: countryCode, countryName: nil, number: number)
+        if currentController == nil || !number.isEmpty {
+            controller.updateData(countryCode: countryCode, countryName: nil, number: number)
+        }
         return controller
     }
     
@@ -917,7 +925,7 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
     
     @available(iOS 13.0, *)
     public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        return self.view.window!
+        return self.viewIfLoaded?.window ?? self.viewControllers.last?.viewIfLoaded?.window ?? UIWindow(frame: .zero)
     }
     
     private func passwordEntryController(hint: String, suggestReset: Bool, syncContacts: Bool) -> AuthorizationSequencePasswordEntryController {
