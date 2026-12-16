@@ -116,7 +116,8 @@ extension CoreVirtualListView {
                                 height: old.size.height)
             exitOverlay.addSubview(view)
             fadingAttachmentViews.add(view)
-            animationController.makeExit(
+            let key = ObjectIdentifier(view)
+            let owner = animationController.makeExit(
                 owner: .attachment(serial),
                 layer: view.layer,
                 contentY: old.contentY + old.positionOffset,
@@ -125,8 +126,12 @@ extension CoreVirtualListView {
                 fadesOut: fadesOut
             ) { [weak self, weak view] in
                 guard let view else { return }
+                self?.fadingAttachmentOwners.removeValue(forKey: key)
                 self?.fadingAttachmentViews.remove(view)
                 view.removeFromSuperview()
+            }
+            if fadingAttachmentViews.contains(view) {
+                fadingAttachmentOwners[key] = owner
             }
         }
     }

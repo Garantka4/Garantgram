@@ -651,6 +651,27 @@ final class ListAnimationController {
         knownOwners.remove(owner)
     }
 
+    /// Whether an exit owner has no unfinished opacity track left. Used by the view's overlay
+    /// reconciliation so a teardown whose pending completion was lost can still be completed.
+    func isExitSettled(owner: ListAnimationOwner, at time: TimeInterval) -> Bool {
+        guard case .exit = owner else { return false }
+        guard let track = model.track(for: owner, property: .opacity) else { return true }
+        return track.isComplete(at: time)
+    }
+
+    /// Removes an exit owner whose view is being torn down by the view-level reconciliation,
+    /// without invoking the pending completion closure a second time.
+    func discardExit(owner: ListAnimationOwner, layer: CALayer) {
+        guard case .exit = owner else { return }
+        if let binding = bindings[owner] {
+            invalidateBinding(for: owner,
+                              removeAnimations: binding.value == nil || binding.value === layer,
+                              invokePendingCleanup: false)
+        }
+        model.remove(owner)
+        knownOwners.remove(owner)
+    }
+
     func unbind(identity: AnyHashable,
                 layer: CALayer,
                 at time: TimeInterval? = nil) {
@@ -664,7 +685,7 @@ final class ListAnimationController {
         captureResolvedOrigins(for: owner, on: layer)
         removeModelAnimations(from: layer)
         bindings.removeValue(forKey: owner)
-        discardPendingCompletions(boundTo: binding)
+        discardPendingCompletions(boundTo: binding, invokeCleanup: true)
         let unbindTime = time ?? now()
         scheduleUnboundTrackReaps(for: owner, at: unbindTime)
         pruneUnboundSettledLiveOwner(owner, at: unbindTime)
@@ -1029,10 +1050,21 @@ final class ListAnimationController {
     }
 
     private func finalize(_ serial: UInt64, at time: TimeInterval) {
-        guard let pending = pendingCompletions.removeValue(forKey: serial),
-              bindings[pending.owner] === pending.binding,
+        guard let pending = pendingCompletions.removeValue(forKey: serial) else { return }
+        guard bindings[pending.owner] === pending.binding,
               let layer = pending.binding.value
-        else { return }
+        else {
+            // The binding this completion belongs to is already gone (layer deallocated,
+            // superseded or invalidated without invoking cleanup). The pending record has been
+            // removed, so nothing else will ever drive the teardown: run it here instead of
+            // silently dropping the cleanup and stranding its view in an overlay.
+            if pending.removesOwner {
+                model.remove(pending.owner)
+                knownOwners.remove(pending.owner)
+            }
+            pending.cleanup?()
+            return
+        }
 
         guard model.complete(owner: pending.owner,
                              property: pending.property,
@@ -1067,7 +1099,7 @@ final class ListAnimationController {
         if bindings[owner] === binding {
             bindings.removeValue(forKey: owner)
         }
-        discardPendingCompletions(boundTo: binding)
+        discardPendingCompletions(boundTo: binding, invokeCleanup: false)
         model.remove(owner)
         knownOwners.remove(owner)
         cleanup?()
@@ -1108,7 +1140,8 @@ final class ListAnimationController {
     }
 
     private func invalidateBinding(for owner: ListAnimationOwner,
-                                   removeAnimations: Bool) {
+                                   removeAnimations: Bool,
+                                   invokePendingCleanup: Bool = true) {
         guard let binding = bindings.removeValue(forKey: owner) else { return }
         if removeAnimations, let layer = binding.value {
             // `bind` routes an owner moving to a fresh layer through here, so this is the other
@@ -1116,7 +1149,7 @@ final class ListAnimationController {
             captureResolvedOrigins(for: owner, on: layer)
             removeModelAnimations(from: layer)
         }
-        discardPendingCompletions(boundTo: binding)
+        discardPendingCompletions(boundTo: binding, invokeCleanup: invokePendingCleanup)
     }
 
     private func unbindPreservingOwner(_ owner: ListAnimationOwner,
@@ -1126,7 +1159,7 @@ final class ListAnimationController {
         captureResolvedOrigins(for: owner, on: layer)
         removeModelAnimations(from: layer)
         bindings.removeValue(forKey: owner)
-        discardPendingCompletions(boundTo: binding)
+        discardPendingCompletions(boundTo: binding, invokeCleanup: true)
         scheduleUnboundTrackReaps(for: owner, at: time)
         pruneUnboundSettledLiveOwner(owner, at: time)
     }
@@ -1138,8 +1171,20 @@ final class ListAnimationController {
         }
     }
 
-    private func discardPendingCompletions(boundTo binding: WeakLayer) {
+    private func discardPendingCompletions(boundTo binding: WeakLayer,
+                                            invokeCleanup: Bool = false) {
+        let dropped = pendingCompletions.filter { $0.value.binding === binding }
+        guard !dropped.isEmpty else { return }
         pendingCompletions = pendingCompletions.filter { $0.value.binding !== binding }
+        guard invokeCleanup else { return }
+        for serial in dropped.keys.sorted() {
+            guard let pending = dropped[serial] else { continue }
+            if pending.removesOwner {
+                model.remove(pending.owner)
+                knownOwners.remove(pending.owner)
+            }
+            pending.cleanup?()
+        }
     }
 
     private func pruneUnboundSettledLiveOwner(_ owner: ListAnimationOwner,

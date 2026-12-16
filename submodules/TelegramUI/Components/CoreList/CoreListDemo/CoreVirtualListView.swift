@@ -978,6 +978,9 @@ public final class CoreVirtualListView: UIView {
     /// `assertOverlayInvariants` can recognise a THIRD legitimate kind of exit-overlay child, and so
     /// a leak still trips the assertion rather than being waved through.
     let fadingAttachmentViews = NSHashTable<UIView>.weakObjects()
+    /// The exit owner that tears down each fading attachment view. Weak views plus this map let
+    /// the per-pass reconciliation finish a fade whose completion was lost.
+    var fadingAttachmentOwners: [ObjectIdentifier: ListAnimationOwner] = [:]
     /// The baked flight the render server is currently playing, or `nil` under main-thread-driven
     /// motion. While non-nil, attachments park at its destination and ride a composed keyframe.
     var activeScrollFlight: ScrollFlight?
@@ -1177,7 +1180,11 @@ public final class CoreVirtualListView: UIView {
             contentWidthChangedInPass = false
             currentPassTransition = .immediate
             refreshReachedLoadedEdges()
+            reapSettledOverlays()
             assertOverlayInvariants()
+            if animationDuration > 0 {
+                scheduleOverlayWatchdog(after: animationDuration)
+            }
         }
 
         let hasItems = newItems != nil
@@ -2606,6 +2613,8 @@ public final class CoreVirtualListView: UIView {
         crossingOverlay.subviews.forEach { $0.removeFromSuperview() }
         exitOverlay.subviews.forEach { $0.removeFromSuperview() }
         carouselExitOverlay.subviews.forEach { $0.removeFromSuperview() }
+        fadingAttachmentViews.removeAllObjects()
+        fadingAttachmentOwners.removeAll()
         engine.contentHost.frame = bounds
         layoutExitOverlay()
         engine.setEdges(min: 0, max: 0)
@@ -4565,6 +4574,82 @@ public final class CoreVirtualListView: UIView {
     /// in-flight one (`discardPendingCompletions` filters rather than fires), so the migration in
     /// `migrateCrossingViewportReleases` / the carry re-stamp is the only thing keeping these
     /// reachable. This asserts that contract instead of trusting it.
+    /// Finishes any exit / ghost / fading-attachment teardown whose completion was dropped or
+    /// discarded, and sweeps overlay children whose owner no longer exists. Runs at the end of
+    /// every pass and from the post-pass watchdog, so a stranded view can never outlive the pass
+    /// that created it even when Core Animation never calls back or a pending record is replaced.
+    private func reapSettledOverlays() {
+        let now = animationController.now()
+        animationController.reapSettledTracks()
+        for blockID in Array(ghostRenders.keys) {
+            guard let render = ghostRenders[blockID] else { continue }
+            for member in Array(render.members.values) {
+                guard animationController.isExitSettled(owner: member.owner, at: now) else {
+                    continue
+                }
+                animationController.discardExit(owner: member.owner, layer: member.view.layer)
+                finishGhostMember(blockID: blockID, view: member.view)
+            }
+        }
+        collectGhostBlocks()
+        let fadingViews = fadingAttachmentViews.allObjects
+        let fadingKeys = Set(fadingViews.map(ObjectIdentifier.init))
+        for key in Array(fadingAttachmentOwners.keys) where !fadingKeys.contains(key) {
+            fadingAttachmentOwners.removeValue(forKey: key)
+        }
+        for view in fadingViews {
+            let key = ObjectIdentifier(view)
+            guard let owner = fadingAttachmentOwners[key] else {
+                fadingAttachmentViews.remove(view)
+                view.removeFromSuperview()
+                continue
+            }
+            guard animationController.isExitSettled(owner: owner, at: now) else { continue }
+            animationController.discardExit(owner: owner, layer: view.layer)
+            fadingAttachmentOwners.removeValue(forKey: key)
+            fadingAttachmentViews.remove(view)
+            view.removeFromSuperview()
+        }
+        sweepUnownedOverlayViews()
+    }
+
+    private func sweepUnownedOverlayViews() {
+        let ghostWrappers = Set(ghostRenders.values.map { ObjectIdentifier($0.wrapper) })
+        let viewportViews = Set(viewportCarries.map { ObjectIdentifier($0.view) })
+        let fading = Set(fadingAttachmentViews.allObjects.map(ObjectIdentifier.init))
+        for view in exitOverlay.subviews {
+            let key = ObjectIdentifier(view)
+            if !ghostWrappers.contains(key) && !viewportViews.contains(key)
+                && !fading.contains(key) {
+                view.removeFromSuperview()
+            }
+        }
+        for view in carouselExitOverlay.subviews {
+            let key = ObjectIdentifier(view)
+            if !ghostWrappers.contains(key) && !viewportViews.contains(key) {
+                view.removeFromSuperview()
+            }
+        }
+        let crossing = Set(crossingCarries.values.map { ObjectIdentifier($0.view) })
+        for view in crossingOverlay.subviews
+            where !crossing.contains(ObjectIdentifier(view)) {
+            view.removeFromSuperview()
+        }
+    }
+
+    /// Production safety net for the missing display-link tick the tests use: re-runs the
+    /// overlay reconciliation once the pass duration has elapsed, so a dropping CA callback
+    /// cannot leave a ghost/fading view on screen until the next unrelated pass.
+    private func scheduleOverlayWatchdog(after delay: TimeInterval) {
+        guard !ghostRenders.isEmpty
+                || !fadingAttachmentViews.allObjects.isEmpty
+                || !viewportCarries.isEmpty
+                || !crossingCarries.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, delay) + 0.05) { [weak self] in
+            self?.reapSettledOverlays()
+        }
+    }
+
     private func assertOverlayInvariants() {
 #if DEBUG
         let carriedViews = Set(viewportCarries.map { ObjectIdentifier($0.view) })
