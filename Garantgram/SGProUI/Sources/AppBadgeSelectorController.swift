@@ -68,7 +68,11 @@ struct AppBadgeSettingsView: View {
             }
         }
         
-        self._selectedBadge = State(initialValue: self.availableAppBadges.first!)
+        if let firstBadge = self.availableAppBadges.first {
+            self._selectedBadge = State(initialValue: firstBadge)
+        } else {
+            self._selectedBadge = State(initialValue: AppBadge(displayName: "Default", assetName: "Components/AppBadge"))
+        }
     }
     
     private func onSelectBadge(_ badge: AppBadge) {

@@ -69,11 +69,11 @@ public class UserDefault<T> /*where T: AllowedUserDefaultTypes*/ {
         case is Bool.Type:
             return (userDefaults.bool(forKey: key) as! T)
         case is String.Type:
-            return (userDefaults.string(forKey: key) as! T)
+            return ((userDefaults.string(forKey: key) ?? "") as! T)
         case is Int64.Type:
-            return (Int64(exactly: userDefaults.integer(forKey: key)) as! T)
+            return (Int64(clamping: userDefaults.integer(forKey: key)) as! T)
         case is Int32.Type:
-            return (Int32(exactly: userDefaults.integer(forKey: key)) as! T)
+            return (Int32(clamping: userDefaults.integer(forKey: key)) as! T)
         case is Int.Type:
             return (userDefaults.integer(forKey: key) as! T)
         case is Double.Type:
@@ -81,13 +81,13 @@ public class UserDefault<T> /*where T: AllowedUserDefaultTypes*/ {
         case is Float.Type:
             return (userDefaults.float(forKey: key) as! T)
         case is Data.Type:
-            return (userDefaults.data(forKey: key) as! T)
+            return ((userDefaults.data(forKey: key) ?? Data()) as! T)
         case is URL.Type:
-            return (userDefaults.url(forKey: key) as! T)
+            return ((userDefaults.url(forKey: key) ?? URL(fileURLWithPath: "")) as! T)
         case is Array<String>.Type:
-            return (userDefaults.stringArray(forKey: key) as! T)
+            return ((userDefaults.stringArray(forKey: key) ?? []) as! T)
         case is Array<Any>.Type:
-            return (userDefaults.array(forKey: key) as! T)
+            return ((userDefaults.array(forKey: key) ?? []) as! T)
         default:
             fatalError("Unsupported UserDefault type \(T.self)")
             // cachedValue = (userDefaults.object(forKey: key) as! T)
@@ -365,7 +365,7 @@ public class UserDefaultsBackedDictionary<Key: Hashable, Value> {
     
     private var userDefaultsContainer: [Key: Value] {
         get {
-            return userDefaults.dictionary(forKey: userDefaultsKey) as! [Key: Value]
+            return (userDefaults.dictionary(forKey: userDefaultsKey) as? [Key: Value]) ?? [:]
         }
         set {
             userDefaults.set(newValue, forKey: userDefaultsKey)

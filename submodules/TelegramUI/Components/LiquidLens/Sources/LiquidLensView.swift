@@ -38,7 +38,7 @@ private final class RestingBackgroundView: UIVisualEffectView {
         }
         self.isDark = isDark
         
-        if let sublayer = self.layer.sublayers?[0], let _ = sublayer.filters {
+        if let sublayer = self.layer.sublayers?.first, let _ = sublayer.filters {
             sublayer.backgroundColor = nil
             sublayer.isOpaque = false
             

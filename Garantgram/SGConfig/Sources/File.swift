@@ -19,4 +19,4 @@ private func parseSGConfig(_ jsonString: String) -> SGConfig {
 private let baseAppBundleId = Bundle.main.bundleIdentifier!
 private let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
 public let SG_CONFIG: SGConfig = parseSGConfig(buildConfig.sgConfig)
-public let SG_API_WEBAPP_URL_PARSED = URL(string: SG_CONFIG.webappUrl)!
+public let SG_API_WEBAPP_URL_PARSED = URL(string: SG_CONFIG.webappUrl) ?? URL(fileURLWithPath: "")

@@ -54,11 +54,11 @@ private func loadCurrencyFormatterEntries() -> [String: CurrencyFormatterEntry] 
     for (code, contents) in dict {
         if let contentsDict = contents as? [String: AnyObject] {
             let entry = CurrencyFormatterEntry(
-                symbol: contentsDict["symbol"] as! String,
-                thousandsSeparator: contentsDict["thousandsSeparator"] as! String,
-                decimalSeparator: contentsDict["decimalSeparator"] as! String,
-                symbolOnLeft: (contentsDict["symbolOnLeft"] as! NSNumber).boolValue,
-                spaceBetweenAmountAndSymbol: (contentsDict["spaceBetweenAmountAndSymbol"] as! NSNumber).boolValue,
+                symbol: contentsDict["symbol"] as? String ?? "",
+                thousandsSeparator: contentsDict["thousandsSeparator"] as? String ?? "",
+                decimalSeparator: contentsDict["decimalSeparator"] as? String ?? ".",
+                symbolOnLeft: (contentsDict["symbolOnLeft"] as? NSNumber)?.boolValue ?? true,
+                spaceBetweenAmountAndSymbol: (contentsDict["spaceBetweenAmountAndSymbol"] as? NSNumber)?.boolValue ?? false,
                 decimalDigits: getCurrencyExp(currency: code.uppercased())
             )
             result[code] = entry

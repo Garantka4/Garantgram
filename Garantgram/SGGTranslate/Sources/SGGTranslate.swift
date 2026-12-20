@@ -128,7 +128,10 @@ public func gtranslate(_ text: String, _ toLang: String) -> Signal<String, Trans
 public func gtranslateSentence(_ text: String, _ toLang: String) -> Signal<String, TranslateFetchError> {
     return Signal { subscriber in
         let urlString: String = getTranslateUrl(text, getGTranslateLang(toLang))
-        let url: URL = URL(string: urlString)!
+        guard let url = URL(string: urlString) else {
+            subscriber.putError(.network)
+            return EmptyDisposable
+        }
         let translateSignal: Signal<String, TranslateFetchError> = requestTranslateUrl(url: url)
         var translateDisposable: Disposable?
 
