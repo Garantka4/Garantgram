@@ -42,6 +42,14 @@ jobs:
           fi
           ls -la /tmp/ibtool-test/ || true
 
+      - name: Test send transition completion
+        run: |
+          swiftc -warnings-as-errors \
+            submodules/TelegramUI/Sources/ChatMessageSendTransitionCompletion.swift \
+            submodules/TelegramUI/Tests/ChatMessageSendTransitionCompletionTests.swift \
+            -o "$RUNNER_TEMP/send-transition-tests"
+          "$RUNNER_TEMP/send-transition-tests"
+
       - name: Create canonical source directory
         run: |
           set -x

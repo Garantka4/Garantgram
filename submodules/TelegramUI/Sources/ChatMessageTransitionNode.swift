@@ -638,6 +638,9 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
         private let containerNode: ASDisplayNode
         private let clippingNode: ASDisplayNode
         private var portalTargetView: PortalView?
+        private var transitionCompletion: ChatMessageSendTransitionCompletion?
+        private var extractedContextSourceNode: ContextExtractedContentContainingNode?
+        private var previousLayoutUpdated: ((CGSize, ListViewItemUpdateAnimation) -> Void)?
 
         weak var overlayController: OverlayTransitionContainerController?
 
@@ -675,7 +678,7 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
         }
 
         deinit {
-            self.contextSourceNode.addSubnode(self.contextSourceNode.contentNode)
+            self.restoreExtractedContent()
         }
 
         func updateLayout(size: CGSize) {
@@ -683,6 +686,18 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
         }
 
         func beginAnimation() {
+            self.transitionCompletion = ChatMessageSendTransitionCompletion(
+                duration: self.parameters.duration * UIView.animationDurationFactor(),
+                completion: { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    self.restoreExtractedContent()
+                    let animationEnded = self.animationEnded
+                    self.animationEnded = nil
+                    animationEnded?()
+                }
+            )
             if let portalTargetView = self.portalTargetView {
                 portalTargetView.view.alpha = 0.0
                 portalTargetView.view.layer.allowsGroupOpacity = true
@@ -706,11 +721,13 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
 
             switch self.source {
             case let .textInput(initialTextInput, replyPanel):
+                self.extractedContextSourceNode = self.contextSourceNode
                 self.contextSourceNode.isExtractedToContextPreview = true
                 self.contextSourceNode.isExtractedToContextPreviewUpdated?(true)
 
                 var currentContentRect = self.contextSourceNode.contentRect
                 let contextSourceNode = self.contextSourceNode
+                self.previousLayoutUpdated = contextSourceNode.layoutUpdated
                 self.contextSourceNode.layoutUpdated = { [weak self, weak contextSourceNode] size, _ in
                     guard let strongSelf = self, let contextSourceNode = contextSourceNode, strongSelf.contextSourceNode === contextSourceNode else {
                         return
@@ -898,6 +915,7 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
             case let .stickerMediaInput(stickerMediaInput, replyPanel):
                 self.itemNode.cancelInsertionAnimations()
 
+                self.extractedContextSourceNode = self.contextSourceNode
                 self.contextSourceNode.isExtractedToContextPreview = true
                 self.contextSourceNode.isExtractedToContextPreviewUpdated?(true)
 
@@ -1029,6 +1047,7 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
 
                     if let itemNode = self.itemNode as? ChatMessageBubbleItemNode {
                         if let contextContainer = itemNode.animateFromMicInput(sourceSize: sourceAbsoluteRect.size, transition: combinedTransition) {
+                            self.extractedContextSourceNode = contextContainer
                             self.containerNode.addSubnode(contextContainer.contentNode)
 
                             let targetAbsoluteRect = contextContainer.view.convertAcrossWindows(contextContainer.contentRect, to: self.view)
@@ -1038,14 +1057,9 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
 
                             let _ = audioMicInput.micButton.animateDecorationToSentMessage(targetRect: targetAbsoluteRect, in: self.view, duration: verticalDuration, horizontalCurve: self.parameters.horizontalCurve, verticalCurve: self.parameters.verticalCurve)
 
-                            self.containerNode.layer.animatePosition(from: CGPoint(x: 0.0, y: sourceAbsoluteRect.midY - targetAbsoluteRect.midY), to: CGPoint(), duration: verticalDuration, delay: delay, timingFunction: self.parameters.verticalCurve.timingFunction, mediaTimingFunction: self.parameters.verticalCurve.mediaTimingFunction, additive: true, force: true, completion: { [weak self, weak contextContainer] _ in
+                            self.containerNode.layer.animatePosition(from: CGPoint(x: 0.0, y: sourceAbsoluteRect.midY - targetAbsoluteRect.midY), to: CGPoint(), duration: verticalDuration, delay: delay, timingFunction: self.parameters.verticalCurve.timingFunction, mediaTimingFunction: self.parameters.verticalCurve.mediaTimingFunction, additive: true, force: true, completion: { [weak self] _ in
                                 guard let strongSelf = self else {
                                     return
-                                }
-                                if let contextContainer = contextContainer {
-                                    contextContainer.isExtractedToContextPreview = false
-                                    contextContainer.isExtractedToContextPreviewUpdated?(false)
-                                    contextContainer.addSubnode(contextContainer.contentNode)
                                 }
 
                                 strongSelf.endAnimation()
@@ -1064,6 +1078,7 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
                 if let itemNode = self.itemNode as? ChatMessageBubbleItemNode {
                     itemNode.cancelInsertionAnimations()
 
+                    self.extractedContextSourceNode = self.contextSourceNode
                     self.contextSourceNode.isExtractedToContextPreview = true
                     self.contextSourceNode.isExtractedToContextPreviewUpdated?(true)
 
@@ -1090,13 +1105,14 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
             case let .mediaInput(mediaInput):
                 if let snapshotView = mediaInput.extractSnapshot() {
                     Queue.mainQueue().justDispatch { [snapshotView, weak self] in
-                        guard let self else {
+                        guard let self, self.transitionCompletion?.isCompleted == false else {
                             return
                         }
 
                         if let itemNode = self.itemNode as? ChatMessageBubbleItemNode {
                             itemNode.cancelInsertionAnimations()
 
+                            self.extractedContextSourceNode = self.contextSourceNode
                             self.contextSourceNode.isExtractedToContextPreview = true
                             self.contextSourceNode.isExtractedToContextPreviewUpdated?(true)
 
@@ -1147,13 +1163,14 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
                     return
                 }
                 Queue.mainQueue().justDispatch { [weak self] in
-                    guard let self else {
+                    guard let self, self.transitionCompletion?.isCompleted == false else {
                         return
                     }
 
                     if let itemNode = self.itemNode as? ChatMessageBubbleItemNode {
                         itemNode.cancelInsertionAnimations()
 
+                        self.extractedContextSourceNode = self.contextSourceNode
                         self.contextSourceNode.isExtractedToContextPreview = true
                         self.contextSourceNode.isExtractedToContextPreviewUpdated?(true)
 
@@ -1231,11 +1248,26 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
             }
         }
 
-        private func endAnimation() {
-            self.contextSourceNode.isExtractedToContextPreview = false
-            self.contextSourceNode.isExtractedToContextPreviewUpdated?(false)
-            
-            self.animationEnded?()
+        private func restoreExtractedContent() {
+            guard let contextSourceNode = self.extractedContextSourceNode else {
+                return
+            }
+            self.extractedContextSourceNode = nil
+            // An older transition must never steal content from a newer send or a context menu.
+            guard contextSourceNode.contentNode.supernode === self.containerNode else {
+                return
+            }
+            if case .textInput = self.source {
+                contextSourceNode.layoutUpdated = self.previousLayoutUpdated
+                self.previousLayoutUpdated = nil
+            }
+            contextSourceNode.addSubnode(contextSourceNode.contentNode)
+            contextSourceNode.isExtractedToContextPreview = false
+            contextSourceNode.isExtractedToContextPreviewUpdated?(false)
+        }
+
+        func endAnimation() {
+            self.transitionCompletion?.complete()
         }
 
         func addExternalOffset(offset: CGFloat, transition: ContainedViewLayoutTransition, itemNode: ListViewItemNode?) {
@@ -1433,6 +1465,14 @@ public final class ChatMessageTransitionNodeImpl: ASDisplayNode, ChatMessageTran
         }
 
         if let contextSourceNode = contextSourceNode {
+            // Return the previous extraction before starting another transition on the same row.
+            // Its later callback/deinit is harmless and cannot reparent the new transition's content.
+            for previous in self.animatingItemNodes.filter({ $0.itemNode === itemNode }) {
+                previous.endAnimation()
+            }
+            guard !contextSourceNode.isExtractedToContextPreview else {
+                return
+            }
             let animatingItemNode = AnimatingItemNode(itemNode: itemNode, contextSourceNode: contextSourceNode, source: source, parameters: self.animationParameters, overlayContainerNode: self.overlayContainerNode, getContentAreaInScreenSpace: self.getContentAreaInScreenSpace)
             animatingItemNode.updateLayout(size: self.bounds.size)
             

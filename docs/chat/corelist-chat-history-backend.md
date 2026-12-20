@@ -1390,6 +1390,15 @@ new-private-chat greetings have not been eyeballed on this backend.
 
 ## Send animation
 
+The send transition must return extracted bubble content explicitly at completion, not in its
+deinitializer. `ChatMessageSendTransitionCompletion` runs that teardown once, either on the CA stop
+callback or after the scaled send duration plus a small commit allowance. A dropped callback used to
+leave the real outgoing bubble in its temporary container over newer rows, with an empty slot where
+the list had laid it out. Restoration checks the current parent, clears the send's layout handler,
+and also handles the voice-message status container. A replacement send finishes the old extraction
+first; its late callback/deinit cannot steal the new extraction. Standalone regression checks run in
+the IPA workflow before compilation.
+
 The outgoing-message morph (`ChatMessageTransitionNodeImpl`) parents its animating content **under the
 item node**, so the bubble rides the list's scroll for free and only its *starting* offset has to be
 calibrated. That calibration converts the input field's window rect down the layer chain into the item
