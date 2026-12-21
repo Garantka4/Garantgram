@@ -261,7 +261,7 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
         }
     }
     
-    var defaultWallpaper: TelegramWallpaper?
+    var defaultWallpaper: TelegramWallpaper? = .color(0x2c2c2e)
     if let forcedWallpaper = forcedWallpaper {
         defaultWallpaper = forcedWallpaper
     } else if !backgroundColors.isEmpty {
@@ -1018,10 +1018,8 @@ public func makeDefaultDayPresentationTheme(extendingThemeReference: Presentatio
         badgeTextColor: UIColor(rgb: 0xffffff)
     )
 
-    let defaultPatternWallpaper: TelegramWallpaper = defaultBuiltinWallpaper(data: .default, colors: defaultBuiltinWallpaperGradientColors.map(\.rgb))
-
     let chat = PresentationThemeChat(
-        defaultWallpaper: day ? .color(0xffffff) : defaultPatternWallpaper,
+        defaultWallpaper: .color(0x2c2c2e),
         animateMessageColors: false,
         message: day ? messageDay : message,
         serviceMessage: day ? serviceMessageDay : serviceMessage,

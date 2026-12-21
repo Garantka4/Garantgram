@@ -24,6 +24,80 @@ public class SGSimpleSettings {
     }
     
     private func migrate() {
+        let allFeaturesMigrationKey = "migrated_allGarantgramFeatures_v1"
+        if !UserDefaults.standard.bool(forKey: allFeaturesMigrationKey) {
+            // Enable the Garantgram feature set once for existing installations.
+            self.ghostModeOnline = true
+            self.ghostModeTyping = true
+            self.ghostModeReadReceipts = true
+            self.ghostModeStories = true
+            self.hidePhoneInSettings = true
+            self.showTabNames = true
+            self.startTelescopeWithRearCam = true
+            self.accountColorsSaturation = 100
+            self.uploadSpeedBoost = true
+            self.downloadSpeedBoost = DownloadSpeedBoostValues.maximum.rawValue
+            self.rememberLastFolder = true
+            self.localDNSForProxyHost = true
+            self.sendLargePhotos = true
+            self.outgoingPhotoQuality = 100
+            self.storyStealthMode = true
+            self.canUseStealthMode = true
+            self.quickTranslateButton = true
+            self.hideReactions = false
+            self.showRepostToStory = true
+            self.showRepostToStoryV2 = true
+            self.contextShowSelectFromUser = true
+            self.contextShowSaveToCloud = true
+            self.contextShowRestrict = true
+            self.contextShowHideForwardName = true
+            self.contextShowReport = true
+            self.contextShowReply = true
+            self.contextShowPin = true
+            self.contextShowSaveMedia = true
+            self.contextShowMessageReplies = true
+            self.contextShowJson = true
+            self.disableScrollToNextChannel = false
+            self.disableScrollToNextTopic = false
+            self.disableChatSwipeOptions = false
+            self.disableDeleteChatSwipeOption = false
+            self.disableGalleryCamera = false
+            self.disableGalleryCameraPreview = false
+            self.disableSendAsButton = false
+            self.disableSnapDeletionEffect = false
+            self.stickerSize = 100
+            self.stickerTimestamp = true
+            self.hideRecordingButton = false
+            self.hideTabBar = false
+            self.showDC = true
+            self.showCreationDate = true
+            self.showRegDate = true
+            self.compactChatList = true
+            self.compactFolderNames = true
+            self.allChatsHidden = false
+            self.defaultEmojisFirst = true
+            self.wideChannelPosts = true
+            self.forceEmojiTab = true
+            self.forceBuiltInMic = true
+            self.secondsInMessages = true
+            self.hideChannelBottomButton = false
+            self.forceSystemSharing = true
+            self.confirmCalls = true
+            self.inputToolbar = true
+            self.canUseNY = true
+            self.wideTabBar = true
+            self.tabBarSearchEnabled = true
+            self.hideStories = false
+            self.warnOnStoriesOpen = false
+            self.showProfileId = true
+            self.sendWithReturnKey = true
+            self.videoControlsInFooter = true
+            self.hideAccountInNotifications = false
+            self.synchronizeShared()
+            UserDefaults.standard.set(true, forKey: allFeaturesMigrationKey)
+            SGLogger.shared.log("SGSimpleSettings", "Enabled Garantgram features for the initial 3863 settings migration")
+        }
+
         let showRepostToStoryMigrationKey = "migrated_\(Keys.showRepostToStory.rawValue)"
         if let groupUserDefaults = UserDefaults(suiteName: APP_GROUP_IDENTIFIER) {
             if !groupUserDefaults.bool(forKey: showRepostToStoryMigrationKey) {
@@ -267,20 +341,20 @@ public class SGSimpleSettings {
         Keys.ghostModeLastSeenTimestamp.rawValue: Int32(0),
         Keys.hidePhoneInSettings.rawValue: true,
         Keys.showTabNames.rawValue: true,
-        Keys.startTelescopeWithRearCam.rawValue: false,
+        Keys.startTelescopeWithRearCam.rawValue: true,
         Keys.accountColorsSaturation.rawValue: 100,
-        Keys.uploadSpeedBoost.rawValue: false,
-        Keys.downloadSpeedBoost.rawValue: DownloadSpeedBoostValues.none.rawValue,
-        Keys.rememberLastFolder.rawValue: false,
+        Keys.uploadSpeedBoost.rawValue: true,
+        Keys.downloadSpeedBoost.rawValue: DownloadSpeedBoostValues.maximum.rawValue,
+        Keys.rememberLastFolder.rawValue: true,
         Keys.bottomTabStyle.rawValue: BottomTabStyleValues.telegram.rawValue,
         Keys.lastAccountFolders.rawValue: [:],
-        Keys.localDNSForProxyHost.rawValue: false,
-        Keys.sendLargePhotos.rawValue: false,
-        Keys.outgoingPhotoQuality.rawValue: 70,
-        Keys.storyStealthMode.rawValue: false,
+        Keys.localDNSForProxyHost.rawValue: true,
+        Keys.sendLargePhotos.rawValue: true,
+        Keys.outgoingPhotoQuality.rawValue: 100,
+        Keys.storyStealthMode.rawValue: true,
         Keys.canUseStealthMode.rawValue: true,
         Keys.disableSwipeToRecordStory.rawValue: false,
-        Keys.quickTranslateButton.rawValue: false,
+        Keys.quickTranslateButton.rawValue: true,
         Keys.outgoingLanguageTranslation.rawValue: [:],
         Keys.hideReactions.rawValue: false,
         Keys.showRepostToStory.rawValue: true,
@@ -294,7 +368,7 @@ public class SGSimpleSettings {
         Keys.contextShowPin.rawValue: true,
         Keys.contextShowSaveMedia.rawValue: true,
         Keys.contextShowMessageReplies.rawValue: true,
-        Keys.contextShowJson.rawValue: false,
+        Keys.contextShowJson.rawValue: true,
         Keys.disableScrollToNextChannel.rawValue: false,
         Keys.disableScrollToNextTopic.rawValue: false,
         Keys.disableChatSwipeOptions.rawValue: false,
@@ -307,27 +381,28 @@ public class SGSimpleSettings {
         Keys.stickerTimestamp.rawValue: true,
         Keys.hideRecordingButton.rawValue: false,
         Keys.hideTabBar.rawValue: false,
-        Keys.showDC.rawValue: false,
+        Keys.showDC.rawValue: true,
         Keys.showCreationDate.rawValue: true,
         Keys.showRegDate.rawValue: true,
         Keys.regDateCache.rawValue: [:],
-        Keys.compactChatList.rawValue: false,
+        Keys.compactChatList.rawValue: true,
         Keys.chatListLines.rawValue: ChatListLines.defaultValue.rawValue,
-        Keys.compactFolderNames.rawValue: false,
+        Keys.compactFolderNames.rawValue: true,
         Keys.allChatsTitleLengthOverride.rawValue: AllChatsTitleLengthOverride.none.rawValue,
 //        Keys.allChatsFolderPositionOverride.rawValue: AllChatsFolderPositionOverride.none.rawValue
         Keys.allChatsHidden.rawValue: false,
-        Keys.defaultEmojisFirst.rawValue: false,
+        Keys.defaultEmojisFirst.rawValue: true,
         Keys.messageDoubleTapActionOutgoing.rawValue: MessageDoubleTapAction.default.rawValue,
-        Keys.wideChannelPosts.rawValue: false,
-        Keys.forceEmojiTab.rawValue: false,
+        Keys.wideChannelPosts.rawValue: true,
+        Keys.forceEmojiTab.rawValue: true,
+        Keys.forceBuiltInMic.rawValue: true,
         Keys.hideChannelBottomButton.rawValue: false,
-        Keys.secondsInMessages.rawValue: false,
-        Keys.forceSystemSharing.rawValue: false,
+        Keys.secondsInMessages.rawValue: true,
+        Keys.forceSystemSharing.rawValue: true,
         Keys.confirmCalls.rawValue: true,
         Keys.videoPIPSwipeDirection.rawValue: VideoPIPSwipeDirection.up.rawValue,
         Keys.messageFilterKeywords.rawValue: [],
-        Keys.inputToolbar.rawValue: false,
+        Keys.inputToolbar.rawValue: true,
         Keys.primaryUserId.rawValue: "",
         Keys.dismissedSGSuggestions.rawValue: [],
         Keys.duckyAppIconAvailable.rawValue: true,
@@ -335,15 +410,15 @@ public class SGSimpleSettings {
         Keys.translationBackend.rawValue: TranslationBackend.default.rawValue,
         Keys.translatorLogsExpiration.rawValue: 0.0,
         Keys.customAppBadge.rawValue: "",
-        Keys.canUseNY.rawValue: false,
+        Keys.canUseNY.rawValue: true,
         Keys.nyStyle.rawValue: NYStyle.default.rawValue,
-        Keys.wideTabBar.rawValue: false,
+        Keys.wideTabBar.rawValue: true,
         Keys.tabBarSearchEnabled.rawValue: true,
         Keys.hideStories.rawValue: false,
         Keys.warnOnStoriesOpen.rawValue: false,
         Keys.showProfileId.rawValue: true,
-        Keys.sendWithReturnKey.rawValue: false,
-        Keys.videoControlsInFooter.rawValue: false,
+        Keys.sendWithReturnKey.rawValue: true,
+        Keys.videoControlsInFooter.rawValue: true,
     ]
     
     public static let groupDefaultValues: [String: Any] = [

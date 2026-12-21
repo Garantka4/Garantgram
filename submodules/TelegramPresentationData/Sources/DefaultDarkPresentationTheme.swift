@@ -120,7 +120,7 @@ public func customizeDefaultDarkPresentationTheme(theme: PresentationTheme, edit
         )
     }
     
-    var defaultWallpaper: TelegramWallpaper?
+    var defaultWallpaper: TelegramWallpaper? = .color(0x2c2c2e)
     if let forcedWallpaper = forcedWallpaper {
         defaultWallpaper = forcedWallpaper
     } else if let baseColor = baseColor, let (variant, intensity, colors) = baseColor.colorWallpaper, !colors.isEmpty {
@@ -727,10 +727,8 @@ public func makeDefaultDarkPresentationTheme(extendingThemeReference: Presentati
         badgeTextColor:  UIColor(rgb: 0x000000)
     )
 
-    let defaultPatternWallpaper: TelegramWallpaper = defaultBuiltinWallpaper(data: .default, colors: defaultDarkWallpaperGradientColors.map(\.rgb), intensity: -34)
-    
     let chat = PresentationThemeChat(
-        defaultWallpaper: defaultPatternWallpaper,
+        defaultWallpaper: .color(0x2c2c2e),
         animateMessageColors: false,
         message: message,
         serviceMessage: serviceMessage,

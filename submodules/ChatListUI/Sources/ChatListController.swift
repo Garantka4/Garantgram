@@ -1460,7 +1460,17 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                     guard let self else {
                         return
                     }
-                    guard let navigationController = self.navigationController as? NavigationController else {
+                    let navigationController: NavigationController?
+                    if let currentNavigationController = self.navigationController as? NavigationController {
+                        navigationController = currentNavigationController
+                    } else if let rootNavigationController = self.context.sharedContext.mainWindow?.viewController as? NavigationController {
+                        // The first chat-list tap can arrive while the custom navigation container
+                        // is still attaching the tab controller to its root.
+                        navigationController = rootNavigationController
+                    } else {
+                        navigationController = nil
+                    }
+                    guard let navigationController else {
                         return
                     }
                     

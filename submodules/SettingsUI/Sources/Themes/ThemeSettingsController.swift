@@ -621,6 +621,7 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         }).start()
     }, selectAppIcon: { icon in
         currentAppIconName.set(icon.name)
+        UserDefaults.standard.set(true, forKey: "sg_app_icon_user_selected")
         context.sharedContext.applicationBindings.requestSetAlternateIconName(icon.isDefault ? nil : icon.name, { _ in
         })
     }, editTheme: { theme in
