@@ -418,17 +418,8 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                                 case "SGBeta":
                                     name = "β Beta"
                                     bordered = false
-                                case "SGPro":
-                                    name = "Pro"
-                                    bordered = false
                                 case "SGGold":
                                     name = "Gold"
-                                    bordered = false
-                                case "SGDucky":
-                                    name = "Ducky"
-                                    bordered = false
-                                case "SGDay":
-                                    name = "Day"
                                     bordered = false
                                 case "BlueIcon":
                                     name = item.strings.Appearance_AppIconDefault

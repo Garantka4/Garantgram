@@ -335,10 +335,7 @@ alternate_icon_folders = [
     "SGGlass",
     "SGSparkling",
     "SGBeta",
-    "SGPro",
-    "SGGold",
-    "SGDucky",
-    "SGDay"
+    "SGGold"
 ]
 #
 

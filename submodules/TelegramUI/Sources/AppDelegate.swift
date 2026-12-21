@@ -1069,10 +1069,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     PresentationAppIcon(name: "SGNeonBlue", imageName: "SGNeonBlue"),
                     PresentationAppIcon(name: "SGGlass", imageName: "SGGlass"),
                     PresentationAppIcon(name: "SGSparkling", imageName: "SGSparkling"),
-                    PresentationAppIcon(name: "SGBeta", imageName: "SGBeta"),
-                    PresentationAppIcon(isSGPro: true, name: "SGPro", imageName: "SGPro"),
-                    PresentationAppIcon(name: "SGDucky", imageName: "SGDucky"),
-                    PresentationAppIcon(name: "SGDay", imageName: "SGDay")
+                    PresentationAppIcon(name: "SGBeta", imageName: "SGBeta")
                 ]
                 return icons
             } else {
