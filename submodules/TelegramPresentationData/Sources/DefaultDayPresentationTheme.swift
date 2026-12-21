@@ -69,7 +69,6 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
     var actionSheet = theme.actionSheet
     
     var outgoingAccent: UIColor?
-    var suggestedWallpaper: TelegramWallpaper?
     
     var bubbleColors = bubbleColors  
     if bubbleColors.isEmpty, editing {
@@ -97,11 +96,8 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
                         }
                     }
                 }
-
-                suggestedWallpaper = .gradient(TelegramWallpaper.Gradient(id: nil, colors: defaultBuiltinWallpaperGradientColors.map(\.rgb), settings: WallpaperSettings()))
             } else {
                 bubbleColors = [UIColor(rgb: 0xe1ffc7).rgb]
-                suggestedWallpaper = .gradient(TelegramWallpaper.Gradient(id: nil, colors: defaultBuiltinWallpaperGradientColors.map(\.rgb), settings: WallpaperSettings()))
                 outgoingAccent = outgoingAccentColor
             }
         }
