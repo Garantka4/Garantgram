@@ -265,8 +265,6 @@ public func customizeDefaultDarkTintedPresentationTheme(theme: PresentationTheme
         } else {
             defaultWallpaper = .color(backgroundColors[0])
         }
-    } else if let forcedWallpaper = suggestedWallpaper {
-        defaultWallpaper = forcedWallpaper
     }
     
     var outgoingBubbleFillColors: [UIColor]?

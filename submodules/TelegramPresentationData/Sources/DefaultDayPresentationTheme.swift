@@ -270,8 +270,6 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
         } else {
             defaultWallpaper = .color(backgroundColors[0])
         }
-    } else if let forcedWallpaper = suggestedWallpaper {
-        defaultWallpaper = forcedWallpaper
     }
     
     chat = chat.withUpdated(

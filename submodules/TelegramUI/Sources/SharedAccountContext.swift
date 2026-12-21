@@ -162,6 +162,35 @@ private enum AddedAccountsResult {
     case ready([(AccountRecordId, Account?, Int32, AccountInitialData)])
 }
 
+private func updateGarantgramAutomaticAppIconIfNeeded(theme: PresentationTheme) {
+    if #available(iOS 10.3, *) {
+        let isDark = theme.overallDarkAppearance
+        Queue.mainQueue().async {
+            guard UIApplication.shared.supportsAlternateIcons else {
+                return
+            }
+            let userSelectedIconKey = "sg_app_icon_user_selected"
+            if !UserDefaults.standard.bool(forKey: userSelectedIconKey), let currentIconName = UIApplication.shared.alternateIconName, currentIconName != "SGWhite", currentIconName != "SGDefault" {
+                // Preserve an icon chosen in an older version before automatic selection existed.
+                UserDefaults.standard.set(true, forKey: userSelectedIconKey)
+                return
+            }
+            guard !UserDefaults.standard.bool(forKey: userSelectedIconKey) else {
+                return
+            }
+            let iconName: String? = isDark ? nil : "SGWhite"
+            guard UIApplication.shared.alternateIconName != iconName else {
+                return
+            }
+            UIApplication.shared.setAlternateIconName(iconName, completionHandler: { error in
+                if let error {
+                    Logger.shared.log("AppIcon", "Automatic icon update failed: \(error.localizedDescription)")
+                }
+            })
+        }
+    }
+}
+
 private var testHasInstance = false
 
 public final class SharedAccountContextImpl: SharedAccountContext {
@@ -497,6 +526,9 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                 }
                 if themeNameUpdated {
                     strongSelf.presentCrossfadeController()
+                }
+                if strongSelf.applicationBindings.isMainApp {
+                    updateGarantgramAutomaticAppIconIfNeeded(theme: next.theme)
                 }
             }
         }))

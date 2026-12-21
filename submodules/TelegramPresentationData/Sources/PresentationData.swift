@@ -236,6 +236,22 @@ public final class InitialPresentationDataAndSettings {
     }
 }
 
+private let sgDefaultChatWallpaperMigrationKey = "migrated_darkDefaultChatWallpaper_v2"
+
+private func sgDiscardsLegacyDefaultWallpaper(_ wallpaper: TelegramWallpaper) -> Bool {
+    guard !UserDefaults.standard.bool(forKey: sgDefaultChatWallpaperMigrationKey) else {
+        return false
+    }
+    return wallpaper.isBuiltin || wallpaper.isColorOrGradient || wallpaper.isPattern
+}
+
+private func sgResolvedAccentColor(_ colors: PresentationThemeAccentColor?) -> PresentationThemeAccentColor? {
+    guard let colors, let wallpaper = colors.wallpaper, sgDiscardsLegacyDefaultWallpaper(wallpaper) else {
+        return colors
+    }
+    return colors.withUpdatedWallpaper(nil)
+}
+
 public func currentPresentationDataAndSettings(accountManager: AccountManager<TelegramAccountManagerTypes>, systemUserInterfaceStyle: WindowUserInterfaceStyle) -> Signal<InitialPresentationDataAndSettings, NoError> {
     struct InternalData {
         var localizationSettings: PreferencesEntry?
@@ -409,9 +425,15 @@ public func currentPresentationDataAndSettings(accountManager: AccountManager<Te
         
         let defaultFallbackColor: PresentationThemeBaseColor = (effectiveTheme == .builtin(.dayClassic) || effectiveTheme == .builtin(.day)) ? .black : .white
         let effectiveColors: PresentationThemeAccentColor? = themeSettings.themeSpecificAccentColors[effectiveTheme.index] ?? PresentationThemeAccentColor(baseColor: defaultFallbackColor)
-        let theme = makePresentationTheme(mediaBox: accountManager.mediaBox, themeReference: effectiveTheme, baseTheme: preferredBaseTheme, accentColor: effectiveColors?.colorFor(baseTheme: preferredBaseTheme ?? .day), bubbleColors: effectiveColors?.customBubbleColors ?? [], baseColor: effectiveColors?.baseColor) ?? defaultPresentationTheme
+        let effectiveThemeColors = sgResolvedAccentColor(effectiveColors)
+        let theme = makePresentationTheme(mediaBox: accountManager.mediaBox, themeReference: effectiveTheme, baseTheme: preferredBaseTheme, accentColor: effectiveColors?.colorFor(baseTheme: preferredBaseTheme ?? .day), bubbleColors: effectiveColors?.customBubbleColors ?? [], wallpaper: effectiveThemeColors?.wallpaper, baseColor: effectiveColors?.baseColor) ?? defaultPresentationTheme
         
-        var effectiveChatWallpaper: TelegramWallpaper = (themeSettings.themeSpecificChatWallpapers[coloredThemeIndex(reference: effectiveTheme, accentColor: effectiveColors)] ?? themeSettings.themeSpecificChatWallpapers[effectiveTheme.index]) ?? theme.chat.defaultWallpaper
+        var effectiveChatWallpaper: TelegramWallpaper
+        if let storedWallpaper = themeSettings.themeSpecificChatWallpapers[coloredThemeIndex(reference: effectiveTheme, accentColor: effectiveColors)] ?? themeSettings.themeSpecificChatWallpapers[effectiveTheme.index], !sgDiscardsLegacyDefaultWallpaper(storedWallpaper) {
+            effectiveChatWallpaper = storedWallpaper
+        } else {
+            effectiveChatWallpaper = theme.chat.defaultWallpaper
+        }
         if case .builtin = effectiveChatWallpaper {
             effectiveChatWallpaper = defaultBuiltinWallpaper(data: .legacy, colors: legacyBuiltinWallpaperGradientColors.map(\.rgb))
         }
@@ -742,13 +764,20 @@ public func updatedPresentationData(accountManager: AccountManager<TelegramAccou
         if let colors = currentColors, colors.baseColor == .theme {
             currentColors = nil
         }
-        let themeSpecificWallpaper = (themeSettings.themeSpecificChatWallpapers[coloredThemeIndex(reference: themeSettings.theme, accentColor: currentColors)] ?? themeSettings.themeSpecificChatWallpapers[themeSettings.theme.index])
+        let storedThemeSpecificWallpaper = (themeSettings.themeSpecificChatWallpapers[coloredThemeIndex(reference: themeSettings.theme, accentColor: currentColors)] ?? themeSettings.themeSpecificChatWallpapers[themeSettings.theme.index])
+        let themeSpecificWallpaper: TelegramWallpaper?
+        if let storedThemeSpecificWallpaper, !sgDiscardsLegacyDefaultWallpaper(storedThemeSpecificWallpaper) {
+            themeSpecificWallpaper = storedThemeSpecificWallpaper
+        } else {
+            themeSpecificWallpaper = nil
+        }
+        let currentThemeColors = sgResolvedAccentColor(currentColors)
         
         let currentWallpaper: TelegramWallpaper
         if let themeSpecificWallpaper = themeSpecificWallpaper {
             currentWallpaper = themeSpecificWallpaper
         } else {
-            let theme = makePresentationTheme(mediaBox: accountManager.mediaBox, themeReference: themeSettings.theme, accentColor: currentColors?.color, bubbleColors: currentColors?.customBubbleColors ?? [], wallpaper: currentColors?.wallpaper, baseColor: currentColors?.baseColor) ?? defaultPresentationTheme
+            let theme = makePresentationTheme(mediaBox: accountManager.mediaBox, themeReference: themeSettings.theme, accentColor: currentColors?.color, bubbleColors: currentColors?.customBubbleColors ?? [], wallpaper: currentThemeColors?.wallpaper, baseColor: currentColors?.baseColor) ?? defaultPresentationTheme
             currentWallpaper = theme.chat.defaultWallpaper
         }
         
@@ -775,10 +804,10 @@ public func updatedPresentationData(accountManager: AccountManager<TelegramAccou
                                 effectiveColors = PresentationThemeAccentColor(baseColor: .white)
                             }
                             
-                            let themeSpecificWallpaper = (themeSettings.themeSpecificChatWallpapers[coloredThemeIndex(reference: automaticTheme, accentColor: effectiveColors)] ?? themeSettings.themeSpecificChatWallpapers[automaticTheme.index])
+                            let storedThemeSpecificWallpaper = (themeSettings.themeSpecificChatWallpapers[coloredThemeIndex(reference: automaticTheme, accentColor: effectiveColors)] ?? themeSettings.themeSpecificChatWallpapers[automaticTheme.index])
                             
-                            if let themeSpecificWallpaper = themeSpecificWallpaper {
-                                effectiveChatWallpaper = themeSpecificWallpaper
+                            if let storedThemeSpecificWallpaper, !sgDiscardsLegacyDefaultWallpaper(storedThemeSpecificWallpaper) {
+                                effectiveChatWallpaper = storedThemeSpecificWallpaper
                                 switchedToNightModeWallpaper = true
                             }
                             effectiveTheme = automaticTheme
@@ -802,7 +831,8 @@ public func updatedPresentationData(accountManager: AccountManager<TelegramAccou
                             effectiveColors = nil
                         }
                         
-                        let themeValue = makePresentationTheme(mediaBox: accountManager.mediaBox, themeReference: effectiveTheme, baseTheme: preferredBaseTheme, accentColor: effectiveColors?.colorFor(baseTheme: preferredBaseTheme ?? .day), bubbleColors: effectiveColors?.customBubbleColors ?? [], wallpaper: effectiveColors?.wallpaper, baseColor: effectiveColors?.baseColor, serviceBackgroundColor: serviceBackgroundColor) ?? defaultPresentationTheme
+                        let effectiveThemeColors = sgResolvedAccentColor(effectiveColors)
+                        let themeValue = makePresentationTheme(mediaBox: accountManager.mediaBox, themeReference: effectiveTheme, baseTheme: preferredBaseTheme, accentColor: effectiveColors?.colorFor(baseTheme: preferredBaseTheme ?? .day), bubbleColors: effectiveColors?.customBubbleColors ?? [], wallpaper: effectiveThemeColors?.wallpaper, baseColor: effectiveColors?.baseColor, serviceBackgroundColor: serviceBackgroundColor) ?? defaultPresentationTheme
                         
                         if autoNightModeTriggered && !switchedToNightModeWallpaper {
                             switch effectiveChatWallpaper {

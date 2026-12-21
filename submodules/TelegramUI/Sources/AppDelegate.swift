@@ -260,7 +260,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     var nativeWindow: (UIWindow & WindowHost)?
     var mainWindow: Window1!
     private var statusBarHost: ApplicationStatusBarHost?
-    private var automaticAppIconDisposable: Disposable?
     private var dataImportSplash: LegacyDataImportSplash?
     private var memoryUsageOverlayView: UILabel?
     
@@ -365,6 +364,32 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     
     private var recaptchaClientsBySiteKey: [String: Promise<RecaptchaClient>] = [:]
         
+    private func migrateGarantgramChatWallpaperIfNeeded(accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        let migrationKey = "migrated_darkDefaultChatWallpaper_v2"
+        if UserDefaults.standard.bool(forKey: migrationKey) {
+            return
+        }
+        let _ = updatePresentationThemeSettingsInteractively(accountManager: accountManager, { current in
+            var wallpapers = current.themeSpecificChatWallpapers
+            for (index, wallpaper) in wallpapers {
+                if wallpaper.isBuiltin || wallpaper.isColorOrGradient || wallpaper.isPattern {
+                    wallpapers[index] = nil
+                }
+            }
+            var accentColors = current.themeSpecificAccentColors
+            for (index, color) in accentColors {
+                if let wallpaper = color.wallpaper, wallpaper.isBuiltin || wallpaper.isColorOrGradient || wallpaper.isPattern {
+                    accentColors[index] = color.withUpdatedWallpaper(nil)
+                }
+            }
+            return current
+                .withUpdatedThemeSpecificChatWallpapers(wallpapers)
+                .withUpdatedThemeSpecificAccentColors(accentColors)
+        }).start(completed: {
+            UserDefaults.standard.set(true, forKey: migrationKey)
+        })
+    }
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         precondition(!testIsLaunched)
         testIsLaunched = true
@@ -449,31 +474,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let statusBarHost = ApplicationStatusBarHost(scene: window.windowScene)
         self.statusBarHost = statusBarHost
         self.mainWindow = Window1(hostView: hostView, statusBarHost: statusBarHost)
-        self.automaticAppIconDisposable = (self.mainWindow.systemUserInterfaceStyle
-        |> deliverOnMainQueue).start(next: { style in
-            guard #available(iOS 10.3, *) else {
-                return
-            }
-            let userSelectedIconKey = "sg_app_icon_user_selected"
-            guard !UserDefaults.standard.bool(forKey: userSelectedIconKey) else {
-                return
-            }
-            let iconName: String?
-            switch style {
-            case .dark:
-                iconName = nil
-            case .light:
-                iconName = "SGWhite"
-            }
-            guard UIApplication.shared.alternateIconName != iconName else {
-                return
-            }
-            UIApplication.shared.setAlternateIconName(iconName, completionHandler: { error in
-                if let error {
-                    Logger.shared.log("AppIcon", "Automatic icon update failed: \(error.localizedDescription)")
-                }
-            })
-        })
         if let traitCollection = window.rootViewController?.traitCollection {
             if #available(iOS 13.0, *) {
                 switch traitCollection.userInterfaceStyle {
@@ -1124,6 +1124,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
         telegramUIDeclareEncodables()
         initializeAccountManagement()
+        self.migrateGarantgramChatWallpaperIfNeeded(accountManager: accountManager)
 
         if isUITest,
            let deleteIdx = CommandLine.arguments.firstIndex(of: "--delete-test-account"),

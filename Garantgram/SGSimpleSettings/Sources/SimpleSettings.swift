@@ -72,8 +72,8 @@ public class SGSimpleSettings {
             self.showDC = true
             self.showCreationDate = true
             self.showRegDate = true
-            self.compactChatList = true
-            self.compactFolderNames = true
+            self.compactChatList = false
+            self.compactFolderNames = false
             self.allChatsHidden = false
             self.defaultEmojisFirst = true
             self.wideChannelPosts = true
@@ -85,7 +85,7 @@ public class SGSimpleSettings {
             self.confirmCalls = true
             self.inputToolbar = true
             self.canUseNY = true
-            self.wideTabBar = true
+            self.wideTabBar = false
             self.tabBarSearchEnabled = true
             self.hideStories = false
             self.warnOnStoriesOpen = false
@@ -96,6 +96,16 @@ public class SGSimpleSettings {
             self.synchronizeShared()
             UserDefaults.standard.set(true, forKey: allFeaturesMigrationKey)
             SGLogger.shared.log("SGSimpleSettings", "Enabled Garantgram features for the initial 3863 settings migration")
+        }
+
+        let chatListLayoutFixKey = "migrated_3864_fixChatListLayout"
+        if !UserDefaults.standard.bool(forKey: chatListLayoutFixKey) {
+            // 3863 accidentally enabled compact chat-list layout. Restore the standard chat list.
+            self.compactChatList = false
+            self.compactFolderNames = false
+            self.wideTabBar = false
+            UserDefaults.standard.set(true, forKey: chatListLayoutFixKey)
+            SGLogger.shared.log("SGSimpleSettings", "Restored standard chat list layout")
         }
 
         let showRepostToStoryMigrationKey = "migrated_\(Keys.showRepostToStory.rawValue)"
@@ -385,9 +395,9 @@ public class SGSimpleSettings {
         Keys.showCreationDate.rawValue: true,
         Keys.showRegDate.rawValue: true,
         Keys.regDateCache.rawValue: [:],
-        Keys.compactChatList.rawValue: true,
+        Keys.compactChatList.rawValue: false,
         Keys.chatListLines.rawValue: ChatListLines.defaultValue.rawValue,
-        Keys.compactFolderNames.rawValue: true,
+        Keys.compactFolderNames.rawValue: false,
         Keys.allChatsTitleLengthOverride.rawValue: AllChatsTitleLengthOverride.none.rawValue,
 //        Keys.allChatsFolderPositionOverride.rawValue: AllChatsFolderPositionOverride.none.rawValue
         Keys.allChatsHidden.rawValue: false,
@@ -412,7 +422,7 @@ public class SGSimpleSettings {
         Keys.customAppBadge.rawValue: "",
         Keys.canUseNY.rawValue: true,
         Keys.nyStyle.rawValue: NYStyle.default.rawValue,
-        Keys.wideTabBar.rawValue: true,
+        Keys.wideTabBar.rawValue: false,
         Keys.tabBarSearchEnabled.rawValue: true,
         Keys.hideStories.rawValue: false,
         Keys.warnOnStoriesOpen.rawValue: false,
