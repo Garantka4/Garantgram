@@ -3893,6 +3893,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             if node.contentNodesRevision != contentNodesRevision {
                 let (_, apply) = node.asyncLayout()(item, params, mergedTop, mergedBottom, dateHeaderAtBottom)
                 apply(.None, applyInfo, synchronousLoads)
+                // Re-apply used the new children, but the list still holds the old row height.
+                // Ask for another pass so the row is remeasured and cannot overlap its neighbor
+                // (visible with outgoing photos/captions whose height changes after insertion).
+                if let currentItem = node.item {
+                    let _ = currentItem.controllerInteraction.requestMessageUpdate(currentItem.message.id, false, nil)
+                }
                 return
             }
             return ChatMessageBubbleItemNode.applyLayout(selfReference: selfReference, animation, synchronousLoads,
