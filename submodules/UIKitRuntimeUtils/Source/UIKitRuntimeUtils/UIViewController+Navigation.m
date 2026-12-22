@@ -793,7 +793,47 @@ static NSMutableDictionary<NSString *, TrustedWebRecord *> *trustedWebRecords() 
     return [self _65087dc8_presentingViewController];
 }
 
+static BOOL SGIsAlternateIconSystemAlert(UIViewController *controller);
+
+static BOOL SGIsAlternateIconSystemAlert(UIViewController *controller) {
+    if (controller == nil) {
+        return NO;
+    }
+    NSString *className = NSStringFromClass([controller class]);
+    if ([className rangeOfString:@"AlternateApplicationIcon" options:NSCaseInsensitiveSearch].location != NSNotFound ||
+        [className rangeOfString:@"AlternateIcon" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+        return YES;
+    }
+    if ([controller isKindOfClass:[UIAlertController class]]) {
+        UIAlertController *alert = (UIAlertController *)controller;
+        NSArray<NSString *> *texts = @[alert.title ?: @"", alert.message ?: @""];
+        for (NSString *text in texts) {
+            NSString *lower = text.lowercaseString;
+            if ([lower rangeOfString:@"changed the icon"].location != NSNotFound ||
+                [lower rangeOfString:@"changed the app icon"].location != NSNotFound ||
+                [lower rangeOfString:@"icon has been changed"].location != NSNotFound) {
+                return YES;
+            }
+        }
+    }
+    for (UIViewController *child in controller.childViewControllers) {
+        if (SGIsAlternateIconSystemAlert(child)) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 - (void)_65087dc8_presentViewController:(UIViewController *)viewControllerToPresent animated:(BOOL)flag completion:(void (^)(void))completion {
+    if (SGIsAlternateIconSystemAlert(viewControllerToPresent)) {
+        // iOS shows a blocking "You have changed the icon for ..." alert for public
+        // setAlternateIconName calls. Automatic theme-driven and explicit in-app icon
+        // changes should be silent, so skip only this system alert.
+        if (completion != nil) {
+            completion();
+        }
+        return;
+    }
     [self _65087dc8_presentViewController:viewControllerToPresent animated:flag completion:completion];
 }
 
