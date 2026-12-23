@@ -90,7 +90,7 @@ public class SGSimpleSettings {
             self.hideStories = false
             self.warnOnStoriesOpen = false
             self.showProfileId = true
-            self.sendWithReturnKey = true
+            self.sendWithReturnKey = false
             self.videoControlsInFooter = true
             self.hideAccountInNotifications = false
             self.synchronizeShared()
@@ -106,6 +106,14 @@ public class SGSimpleSettings {
             self.wideTabBar = false
             UserDefaults.standard.set(true, forKey: chatListLayoutFixKey)
             SGLogger.shared.log("SGSimpleSettings", "Restored standard chat list layout")
+        }
+
+        let newlineOnReturnMigrationKey = "migrated_returnKeyInsertsNewline"
+        if !UserDefaults.standard.bool(forKey: newlineOnReturnMigrationKey) {
+            // 3863 enabled "send with Return" for everyone, which broke multiline typing.
+            self.sendWithReturnKey = false
+            UserDefaults.standard.set(true, forKey: newlineOnReturnMigrationKey)
+            SGLogger.shared.log("SGSimpleSettings", "Restored Return key newline behavior")
         }
 
         let showRepostToStoryMigrationKey = "migrated_\(Keys.showRepostToStory.rawValue)"
@@ -427,7 +435,7 @@ public class SGSimpleSettings {
         Keys.hideStories.rawValue: false,
         Keys.warnOnStoriesOpen.rawValue: false,
         Keys.showProfileId.rawValue: true,
-        Keys.sendWithReturnKey.rawValue: true,
+        Keys.sendWithReturnKey.rawValue: false,
         Keys.videoControlsInFooter.rawValue: true,
     ]
     
