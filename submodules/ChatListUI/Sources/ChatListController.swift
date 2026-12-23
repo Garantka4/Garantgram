@@ -1436,175 +1436,175 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             }
             strongSelf.setPeerThreadHidden(peerId: peerId, threadId: threadId, isHidden: isHidden)
         }
-        
+
         self.chatListDisplayNode.mainContainerNode.peerSelected = { [weak self] peer, threadId, animated, activateInput, promoInfo in
-            Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+
+            let openSelectedPeer: (EnginePeer, Int64?, EnginePeer?) -> Void = { [weak self] peer, threadId, forumSourcePeer in
                 guard let self else {
                     return
                 }
-                
-                let subject: ChatControllerSubject? = nil
-                
-                var forumSourcePeer: Signal<EnginePeer?, NoError> = .single(nil)
-                if case let .savedMessagesChats(peerId) = self.location, peerId != self.context.account.peerId {
-                    forumSourcePeer = self.context.engine.data.get(
-                        TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)
-                    )
+
+                let navigationController: NavigationController?
+                if let currentNavigationController = self.navigationController as? NavigationController {
+                    navigationController = currentNavigationController
+                } else if let parentNavigationController = self.parent?.navigationController as? NavigationController {
+                    navigationController = parentNavigationController
+                } else if let rootNavigationController = self.context.sharedContext.mainWindow?.viewController as? NavigationController {
+                    navigationController = rootNavigationController
+                } else if let windowNavigationController = self.view.window?.rootViewController as? NavigationController {
+                    navigationController = windowNavigationController
+                } else {
+                    navigationController = nil
                 }
-                
-                let _ = (combineLatest(queue: .mainQueue(),
-                    self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: peer.id)),
-                    forumSourcePeer
-                )
-                |> deliverOnMainQueue).start(next: { [weak self] cachedPeerData, forumSourcePeer in
+                guard let navigationController else {
+                    return
+                }
+
+                let subject: ChatControllerSubject? = nil
+
+                var peer = peer
+                var threadId = threadId
+                if let forumSourcePeer {
+                    threadId = peer.id.toInt64()
+                    peer = forumSourcePeer
+                }
+
+                if case .community = peer {
+                    self.openCommunityView(communityId: peer.id)
+                    self.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
+                    return
+                }
+
+                var scrollToEndIfExists = false
+                if let layout = self.validLayout, case .regular = layout.metrics.widthClass {
+                    scrollToEndIfExists = true
+                }
+
+                var openAsInlineForum = true
+
+                if case let .channel(channel) = peer, channel.flags.contains(.isMonoforum) {
+                    openAsInlineForum = false
+                } else if case let .channel(channel) = peer, channel.flags.contains(.displayForumAsTabs) {
+                    openAsInlineForum = false
+                }
+
+                if openAsInlineForum, case let .channel(channel) = peer, channel.isForum, threadId == nil {
+                    self.chatListDisplayNode.clearHighlightAnimated(true)
+                    if self.chatListDisplayNode.inlineStackContainerNode?.location == .forum(peerId: channel.id) {
+                        self.setInlineChatList(location: nil)
+                    } else {
+                        self.setInlineChatList(location: .forum(peerId: channel.id))
+                    }
+                    return
+                }
+
+                if case let .channel(channel) = peer, channel.isForumOrMonoForum, let threadId {
+                    self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
+                        navigationController: navigationController,
+                        context: self.context,
+                        chatLocation: .replyThread(ChatReplyThreadMessage(
+                            peerId: peer.id,
+                            threadId: threadId,
+                            channelMessageId: nil,
+                            isChannelPost: false,
+                            isForumPost: true,
+                            isMonoforumPost: channel.isMonoForum,
+                            maxMessage: nil,
+                            maxReadIncomingMessageId: nil,
+                            maxReadOutgoingMessageId: nil,
+                            unreadCount: 0,
+                            initialFilledHoles: IndexSet(),
+                            initialAnchor: .automatic,
+                            isNotAvailable: false
+                        )),
+                        subject: subject,
+                        keepStack: .always
+                    ))
+
+                    self.chatListDisplayNode.clearHighlightAnimated(true)
+                } else {
+                    var navigationAnimationOptions: NavigationAnimationOptions = []
+                    var groupId: EngineChatList.Group = .root
+                    if case let .chatList(groupIdValue) = self.location {
+                        groupId = groupIdValue
+                        if case .root = groupIdValue {
+                            navigationAnimationOptions = .removeOnMasterDetails
+                        }
+                    }
+
+                    let chatLocation: NavigateToChatControllerParams.Location
+                    chatLocation = .peer(peer)
+
+                    self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
+                        navigationController: navigationController,
+                        context: self.context,
+                        chatLocation: chatLocation,
+                        subject: subject,
+                        activateInput: (activateInput && !peer.isDeleted) ? .text : nil,
+                        scrollToEndIfExists: scrollToEndIfExists,
+                        animated: !scrollToEndIfExists,
+                        options: navigationAnimationOptions,
+                        parentGroupId: groupId._asGroup(),
+                        chatListFilter: self.chatListDisplayNode.mainContainerNode.currentItemNode.chatListFilter?.id, completion: { [weak self] controller in
+                            guard let self else {
+                                return
+                            }
+                            self.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
+
+                            if let promoInfo = promoInfo {
+                                switch promoInfo {
+                                case .proxy:
+                                    let _ = (ApplicationSpecificNotice.getProxyAdsAcknowledgment(accountManager: self.context.sharedContext.accountManager)
+                                             |> deliverOnMainQueue).startStandalone(next: { [weak self] value in
+                                        guard let self else {
+                                            return
+                                        }
+                                        if !value {
+                                            controller.displayPromoAnnouncement(text: self.presentationData.strings.DialogList_AdNoticeAlert)
+                                            let _ = ApplicationSpecificNotice.setProxyAdsAcknowledgment(accountManager: self.context.sharedContext.accountManager).startStandalone()
+                                        }
+                                    })
+                                case let .psa(type, _):
+                                    let _ = (ApplicationSpecificNotice.getPsaAcknowledgment(accountManager: self.context.sharedContext.accountManager, peerId: peer.id)
+                                             |> deliverOnMainQueue).startStandalone(next: { [weak self] value in
+                                        guard let self else {
+                                            return
+                                        }
+                                        if !value {
+                                            var text = self.presentationData.strings.ChatList_GenericPsaAlert
+                                            let key = "ChatList.PsaAlert.\(type)"
+                                            if let string = self.presentationData.strings.primaryComponent.dict[key] {
+                                                text = string
+                                            } else if let string = self.presentationData.strings.secondaryComponent?.dict[key] {
+                                                text = string
+                                            }
+
+                                            controller.displayPromoAnnouncement(text: text)
+                                            let _ = ApplicationSpecificNotice.setPsaAcknowledgment(accountManager: self.context.sharedContext.accountManager, peerId: peer.id).startStandalone()
+                                        }
+                                    })
+                                }
+                            }
+                        }))
+                }
+            }
+
+            if case let .savedMessagesChats(peerId) = self.location, peerId != self.context.account.peerId {
+                let _ = (self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+                |> take(1)
+                |> deliverOnMainQueue).start(next: { [weak self] forumSourcePeer in
                     guard let self else {
                         return
                     }
-                    let navigationController: NavigationController?
-                    if let currentNavigationController = self.navigationController as? NavigationController {
-                        navigationController = currentNavigationController
-                    } else if let rootNavigationController = self.context.sharedContext.mainWindow?.viewController as? NavigationController {
-                        // The first chat-list tap can arrive while the custom navigation container
-                        // is still attaching the tab controller to its root.
-                        navigationController = rootNavigationController
-                    } else {
-                        navigationController = nil
-                    }
-                    guard let navigationController else {
-                        return
-                    }
-                    
-                    var peer = peer
-                    var threadId = threadId
-                    if let forumSourcePeer {
-                        threadId = peer.id.toInt64()
-                        peer = forumSourcePeer
-                    }
-                    
-                    if case .community = peer {
-                        self.openCommunityView(communityId: peer.id)
-                        self.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
-                        return
-                    }
-                    
-                    var scrollToEndIfExists = false
-                    if let layout = self.validLayout, case .regular = layout.metrics.widthClass {
-                        scrollToEndIfExists = true
-                    }
-                    
-                    var openAsInlineForum = true
-                    
-                    if case let .channel(channel) = peer, channel.flags.contains(.isMonoforum) {
-                        openAsInlineForum = false
-                    } else if case let .channel(channel) = peer, channel.flags.contains(.displayForumAsTabs) {
-                        openAsInlineForum = false
-                    } else {
-                        if let cachedData = cachedPeerData as? CachedChannelData, case let .known(viewForumAsMessages) = cachedData.viewForumAsMessages, viewForumAsMessages {
-                            openAsInlineForum = false
-                        }
-                    }
-                    
-                    if openAsInlineForum, case let .channel(channel) = peer, channel.isForum, threadId == nil {
-                        self.chatListDisplayNode.clearHighlightAnimated(true)
-                        if self.chatListDisplayNode.inlineStackContainerNode?.location == .forum(peerId: channel.id) {
-                            self.setInlineChatList(location: nil)
-                        } else {
-                            self.setInlineChatList(location: .forum(peerId: channel.id))
-                        }
-                        return
-                    }
-                    
-                    if case let .channel(channel) = peer, channel.isForumOrMonoForum, let threadId {
-                        self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
-                            navigationController: navigationController,
-                            context: self.context,
-                            chatLocation: .replyThread(ChatReplyThreadMessage(
-                                peerId: peer.id,
-                                threadId: threadId,
-                                channelMessageId: nil,
-                                isChannelPost: false,
-                                isForumPost: true,
-                                isMonoforumPost: channel.isMonoForum,
-                                maxMessage: nil,
-                                maxReadIncomingMessageId: nil,
-                                maxReadOutgoingMessageId: nil,
-                                unreadCount: 0,
-                                initialFilledHoles: IndexSet(),
-                                initialAnchor: .automatic,
-                                isNotAvailable: false
-                            )),
-                            subject: subject,
-                            keepStack: .always
-                        ))
-                        
-                        self.chatListDisplayNode.clearHighlightAnimated(true)
-                    } else {
-                        var navigationAnimationOptions: NavigationAnimationOptions = []
-                        var groupId: EngineChatList.Group = .root
-                        if case let .chatList(groupIdValue) = self.location {
-                            groupId = groupIdValue
-                            if case .root = groupIdValue {
-                                navigationAnimationOptions = .removeOnMasterDetails
-                            }
-                        }
-                        
-                        let chatLocation: NavigateToChatControllerParams.Location
-                        chatLocation = .peer(peer)
-                        
-                        self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
-                            navigationController: navigationController,
-                            context: self.context,
-                            chatLocation: chatLocation,
-                            subject: subject,
-                            activateInput: (activateInput && !peer.isDeleted) ? .text : nil,
-                            scrollToEndIfExists: scrollToEndIfExists,
-                            animated: !scrollToEndIfExists,
-                            options: navigationAnimationOptions,
-                            parentGroupId: groupId._asGroup(),
-                            chatListFilter: self.chatListDisplayNode.mainContainerNode.currentItemNode.chatListFilter?.id, completion: { [weak self] controller in
-                                guard let self else {
-                                    return
-                                }
-                                self.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
-                                
-                                if let promoInfo = promoInfo {
-                                    switch promoInfo {
-                                    case .proxy:
-                                        let _ = (ApplicationSpecificNotice.getProxyAdsAcknowledgment(accountManager: self.context.sharedContext.accountManager)
-                                                 |> deliverOnMainQueue).startStandalone(next: { [weak self] value in
-                                            guard let self else {
-                                                return
-                                            }
-                                            if !value {
-                                                controller.displayPromoAnnouncement(text: self.presentationData.strings.DialogList_AdNoticeAlert)
-                                                let _ = ApplicationSpecificNotice.setProxyAdsAcknowledgment(accountManager: self.context.sharedContext.accountManager).startStandalone()
-                                            }
-                                        })
-                                    case let .psa(type, _):
-                                        let _ = (ApplicationSpecificNotice.getPsaAcknowledgment(accountManager: self.context.sharedContext.accountManager, peerId: peer.id)
-                                                 |> deliverOnMainQueue).startStandalone(next: { [weak self] value in
-                                            guard let self else {
-                                                return
-                                            }
-                                            if !value {
-                                                var text = self.presentationData.strings.ChatList_GenericPsaAlert
-                                                let key = "ChatList.PsaAlert.\(type)"
-                                                if let string = self.presentationData.strings.primaryComponent.dict[key] {
-                                                    text = string
-                                                } else if let string = self.presentationData.strings.secondaryComponent?.dict[key] {
-                                                    text = string
-                                                }
-                                                
-                                                controller.displayPromoAnnouncement(text: text)
-                                                let _ = ApplicationSpecificNotice.setPsaAcknowledgment(accountManager: self.context.sharedContext.accountManager, peerId: peer.id).startStandalone()
-                                            }
-                                        })
-                                    }
-                                }
-                            }))
-                    }
+                    openSelectedPeer(peer, threadId, forumSourcePeer)
                 })
+                return
             }
+
+            openSelectedPeer(peer, threadId, nil)
         }
 
         self.chatListDisplayNode.mainContainerNode.openCommunity = { [weak self] communityId in
