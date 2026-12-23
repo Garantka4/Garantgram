@@ -3825,6 +3825,23 @@ public final class ChatListNode: ListViewImpl {
         |> switchToLatest
     }
     
+    /// Fallback used if the very first tap after launch never reaches the ListView
+    /// touch-selection path (e.g. while the root navigation container is still settling).
+    public func openChatAtPoint(_ point: CGPoint) -> Bool {
+        guard let index = self.itemIndexAtPoint(point) else {
+            return false
+        }
+        var selected = false
+        self.forEachItemNode { node in
+            guard !selected, let itemNode = node as? ChatListItemNode, itemNode.index == index, let item = itemNode.item else {
+                return
+            }
+            selected = true
+            item.selected(listView: self)
+        }
+        return selected
+    }
+
     public func selectChat(_ option: ChatListSelectionOption) {
         guard let interaction = self.interaction else {
             return

@@ -95,7 +95,7 @@ private final class ContextControllerContentSourceImpl: ContextControllerContent
     }
 }
 
-public class ChatListControllerImpl: TelegramBaseController, ChatListController {
+public class ChatListControllerImpl: TelegramBaseController, ChatListController, UIGestureRecognizerDelegate {
     /// iPhone Duo: this screen lays out its own side column, back button included.
     override public var placesNavigationButtonInSideColumn: Bool {
         return false
@@ -148,6 +148,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     private var badgeIconDisposable: Disposable?
     
     private var didAppear = false
+    private var firstTapFallbackEnabled = true
+    private var lastPeerSelectionTimestamp: CFTimeInterval = 0.0
+    private weak var firstTapFallbackWindow: UIWindow?
     private var dismissSearchOnDisappear = false
     public var onDidAppear: (() -> Void)?
         
@@ -1360,6 +1363,12 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         self.displayNode = ChatListControllerNode(context: self.context, location: self.location, previewing: self.previewing, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, controller: self)
         
         self.chatListDisplayNode.navigationBar = self.navigationBar
+
+        let firstTapFallbackRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.handleFirstTapFallback(_:)))
+        firstTapFallbackRecognizer.cancelsTouchesInView = false
+        firstTapFallbackRecognizer.delaysTouchesBegan = false
+        firstTapFallbackRecognizer.delegate = self
+        self.view.addGestureRecognizer(firstTapFallbackRecognizer)
         
         self.chatListDisplayNode.requestDeactivateSearch = { [weak self] in
             self?.deactivateSearch(animated: true)
@@ -1441,6 +1450,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             guard let self else {
                 return
             }
+            self.lastPeerSelectionTimestamp = CACurrentMediaTime()
+            self.firstTapFallbackEnabled = false
 
             let openSelectedPeer: (EnginePeer, Int64?, EnginePeer?) -> Void = { [weak self] peer, threadId, forumSourcePeer in
                 guard let self else {
@@ -2475,6 +2486,15 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         }
         
         self.didAppear = true
+
+        if self.firstTapFallbackEnabled, let window = self.view.window, self.firstTapFallbackWindow !== window {
+            self.firstTapFallbackWindow = window
+            let recognizer = UITapGestureRecognizer(target: self, action: #selector(self.handleFirstTapFallback(_:)))
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesBegan = false
+            recognizer.delegate = self
+            window.addGestureRecognizer(recognizer)
+        }
         
         self.chatListDisplayNode.mainContainerNode.updateEnableAdjacentFilterLoading(true)
         
@@ -2913,6 +2933,40 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         }
     }
     
+    @objc private func handleFirstTapFallback(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended, self.firstTapFallbackEnabled else {
+            return
+        }
+        let locationInView = recognizer.location(in: self.view)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            guard let self, self.firstTapFallbackEnabled else {
+                return
+            }
+            if CACurrentMediaTime() - self.lastPeerSelectionTimestamp < 0.4 {
+                return
+            }
+            guard self.view.window != nil, let tabBarController = self.parent as? TabBarController, tabBarController.currentController === self else {
+                return
+            }
+            if let navigationController = self.navigationController as? NavigationController, let topController = navigationController.viewControllers.last, !(topController is TabBarController) {
+                return
+            }
+            let listNode = self.chatListDisplayNode.mainContainerNode.currentItemNode
+            let point = listNode.view.convert(locationInView, from: self.view)
+            if listNode.openChatAtPoint(point) {
+                self.lastPeerSelectionTimestamp = CACurrentMediaTime()
+                self.firstTapFallbackEnabled = false
+            }
+        }
+    }
+
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer.view is UIWindow {
+            return true
+        }
+        return false
+    }
+
     override public func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         
