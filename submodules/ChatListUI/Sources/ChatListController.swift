@@ -1595,10 +1595,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             if case let .savedMessagesChats(peerId) = self.location, peerId != self.context.account.peerId {
                 let _ = (self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
                 |> take(1)
-                |> deliverOnMainQueue).start(next: { [weak self] forumSourcePeer in
-                    guard let self else {
-                        return
-                    }
+                |> deliverOnMainQueue).start(next: { forumSourcePeer in
                     openSelectedPeer(peer, threadId, forumSourcePeer)
                 })
                 return
