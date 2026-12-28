@@ -493,8 +493,10 @@ open class ListViewItemNode: ASDisplayNode, AccessibilityFocusableNode {
         let previousAnimations = self.animations
         self.animations.removeAll()
         
+        // Settle model properties instead of leaving a row halfway through an
+        // insertion or height animation.
         for (_, animation) in previousAnimations {
-            animation.cancel()
+            animation.finish()
         }
         
         self.accessoryItemNode?.removeAllAnimations()
@@ -503,6 +505,10 @@ open class ListViewItemNode: ASDisplayNode, AccessibilityFocusableNode {
             transition.transition.animator.finishAnimation()
         }
         self.controlledTransitions.removeAll()
+    }
+
+    var hasPendingAnimations: Bool {
+        return !self.animations.isEmpty || !self.controlledTransitions.isEmpty || !self.pendingControlledTransitions.isEmpty
     }
     
     func addPendingControlledTransition(transition: ControlledTransition) {

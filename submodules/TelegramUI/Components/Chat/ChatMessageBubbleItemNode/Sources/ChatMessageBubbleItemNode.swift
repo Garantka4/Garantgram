@@ -1569,7 +1569,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     private func internalUpdateLayout() {
         if let inputParams = self.currentInputParams, self.currentApplyParams != nil, self.item === inputParams.item {
-            let (_, applyLayout) = self.asyncLayout()(inputParams.item, inputParams.params, inputParams.mergedTop, inputParams.mergedBottom, inputParams.dateHeaderAtBottom)
+            let (layout, applyLayout) = self.asyncLayout()(inputParams.item, inputParams.params, inputParams.mergedTop, inputParams.mergedBottom, inputParams.dateHeaderAtBottom)
+            let expectedHeight = layout.contentSize.height + layout.insets.top + layout.insets.bottom
+            if abs(expectedHeight - self.bounds.size.height) > 0.5 {
+                if let item = self.item {
+                    let _ = item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
+                }
+                return
+            }
             applyLayout(.None, ListViewItemApply(timestamp: nil), false)
         }
     }
@@ -5171,6 +5178,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                             node.animateRemovalFromBubble(0.2, completion: { [weak node] in
                                 node?.removeFromSupernode()
                             })
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak node] in
+                                node?.removeFromSupernode()
+                            }
                         } else {
                             node.removeFromSupernode()
                         }

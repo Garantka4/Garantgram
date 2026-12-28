@@ -2499,7 +2499,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         
         let applyContext = ListViewItemApply(timestamp: timestamp)
         apply().1(applyContext)
-        let invertOffsetDirection = forceInvertOffsetDirection
+        let invertOffsetDirection = applyContext.invertOffsetDirection || forceInvertOffsetDirection
         
         self.itemNodes.insert(node, at: nodeIndex)
         
@@ -3037,6 +3037,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                     var offsetRanges = OffsetRanges()
                     
                     if let customAnimationTransition {
+                        node.removeApparentHeightAnimation()
                         node.apparentHeight = updatedApparentHeight
                         
                         let apparentHeightDelta = updatedApparentHeight - previousApparentHeight
@@ -3051,7 +3052,14 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                         }
                         
                         if previousApparentHeight != updatedApparentHeight {
-                            customAnimationTransition.legacyAnimator.transition.animateOffsetAdditive(node: node, offset: previousApparentHeight - updatedApparentHeight)
+                            let layer = node.layer
+                            let modelY = layer.bounds.origin.y
+                            let presentationY = layer.presentation()?.bounds.origin.y ?? modelY
+                            let residual = presentationY - modelY
+                            let compensation = residual + previousApparentHeight - updatedApparentHeight
+                            if abs(compensation) > CGFloat.ulpOfOne {
+                                customAnimationTransition.legacyAnimator.transition.animateOffsetAdditive(node: node, offset: compensation, key: "sgListViewHeightCompensation")
+                            }
                         }
                     } else if animated {
                         if updatedInsets != previousInsets {
@@ -3099,6 +3107,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                             }
                         }
                     } else {
+                        node.removeApparentHeightAnimation()
                         node.apparentHeight = updatedApparentHeight
                         
                         let apparentHeightDelta = updatedApparentHeight - previousApparentHeight
@@ -4859,6 +4868,28 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
             if itemNode.animate(timestamp: timestamp, invertOffsetDirection: &invertOffsetDirection) {
                 continueAnimations = true
             }
+            if itemNode.index != nil {
+                if let apparentHeightAnimation = itemNode.animationForKey("apparentHeight") {
+                    if let target = apparentHeightAnimation.to as? CGFloat, abs(target - itemNode.bounds.height) > CGFloat.ulpOfOne {
+                        let remaining = max(0.0, apparentHeightAnimation.startTime + apparentHeightAnimation.duration - timestamp)
+                        if remaining <= CGFloat.ulpOfOne {
+                            itemNode.removeApparentHeightAnimation()
+                            itemNode.apparentHeight = itemNode.bounds.height
+                        } else {
+                            itemNode.addApparentHeightAnimation(itemNode.bounds.height, duration: remaining, beginAt: timestamp)
+                            continueAnimations = true
+                        }
+                    }
+                } else if abs(itemNode.apparentHeight - itemNode.bounds.height) > CGFloat.ulpOfOne {
+                    // A cancelled or stale height animation must never leave a row shorter
+                    // than its layout: following rows would overlap it permanently.
+                    itemNode.apparentHeight = itemNode.bounds.height
+                    continueAnimations = true
+                }
+                if itemNode.animationForKey("transitionOffset") == nil && abs(itemNode.transitionOffset) > CGFloat.ulpOfOne {
+                    itemNode.transitionOffset = 0.0
+                }
+            }
             let updatedApparentHeight = itemNode.apparentHeight
             let apparentHeightDelta = updatedApparentHeight - previousApparentHeight
             if abs(apparentHeightDelta) > CGFloat.ulpOfOne {
@@ -4952,6 +4983,9 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         
         self.debugCheckMonotonity()
         
+        if !continueAnimations {
+            continueAnimations = !self.animations.isEmpty || self.itemNodes.contains(where: { $0.hasPendingAnimations })
+        }
         if !continueAnimations {
             self.pauseAnimations()
         }

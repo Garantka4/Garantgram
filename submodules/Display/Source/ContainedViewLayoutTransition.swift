@@ -860,12 +860,16 @@ public extension ContainedViewLayoutTransition {
         }
     }
     
-    func animateOffsetAdditive(node: ASDisplayNode, offset: CGFloat) {
+    func animateOffsetAdditive(node: ASDisplayNode, offset: CGFloat, key: String? = nil) {
         switch self {
             case .immediate:
                 break
             case let .animated(duration, curve):
-                node.layer.animateBoundsOriginYAdditive(from: offset, to: 0.0, duration: duration, timingFunction: curve.timingFunction, mediaTimingFunction: curve.mediaTimingFunction)
+                if let key = key {
+                    node.layer.animate(from: offset as NSNumber, to: 0.0 as NSNumber, keyPath: "bounds.origin.y", timingFunction: curve.timingFunction, duration: duration, mediaTimingFunction: curve.mediaTimingFunction, additive: true, key: key)
+                } else {
+                    node.layer.animateBoundsOriginYAdditive(from: offset, to: 0.0, duration: duration, timingFunction: curve.timingFunction, mediaTimingFunction: curve.mediaTimingFunction)
+                }
         }
     }
     

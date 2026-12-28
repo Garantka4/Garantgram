@@ -182,6 +182,11 @@ public final class ListViewAnimation {
     public func cancel() {
         self.completed(false)
     }
+
+    public func finish() {
+        self.update(1.0, self.to)
+        self.completed(true)
+    }
     
     private func valueAt(_ t: CGFloat) -> Interpolatable {
         if t <= 0.0 {
