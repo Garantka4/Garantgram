@@ -213,6 +213,14 @@ private func validatePeerReadState(network: Network, postbox: Postbox, stateMana
                         case let .idBased(localMaxIncomingReadId, _, _, _, _):
                             if case let .idBased(updatedMaxIncomingReadId, _, _, updatedCount, updatedMarkedUnread) = readState {
                                 if localReadMarkIsAheadOfServer(localMaxIncomingReadId: localMaxIncomingReadId, serverMaxIncomingReadId: updatedMaxIncomingReadId, serverCount: updatedCount, serverMarkedUnread: updatedMarkedUnread) {
+                                    if SGSimpleSettings.shared.ghostModeReadReceipts {
+                                        // Ghost Mode intentionally keeps the read marker local and does not push it.
+                                        // Confirming synchronisation avoids an endless validation retry loop that
+                                        // would flood the server with getHistory/getPeerDialogs requests while the
+                                        // server marker stays behind.
+                                        transaction.confirmSynchronizedIncomingReadState(peerId)
+                                        return nil
+                                    }
                                     return .retry
                                 }
                             }

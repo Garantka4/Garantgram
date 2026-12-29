@@ -23,9 +23,9 @@ public enum UpdateMessageReaction {
 }
 
 public func updateMessageReactionsInteractively(account: Account, messageIds: [MessageId], reactions: [UpdateMessageReaction], isLarge: Bool, storeAsRecentlyUsed: Bool, add: Bool = false) -> Signal<Never, NoError> {
-    return account.postbox.transaction { transaction -> Void in
+    return account.postbox.transaction { transaction -> [MessageId] in
         guard let chatPeerId = messageIds.first?.peerId else {
-            return
+            return []
         }
         
         var messagesWithoutGroups: [Message] = []
@@ -54,21 +54,13 @@ public func updateMessageReactionsInteractively(account: Account, messageIds: [M
             }
         }
 
+        var explicitReadMessageIds: [MessageId] = []
         if SGSimpleSettings.shared.ghostModeReadReceipts && !reactions.isEmpty {
+            var handledPeerIds = Set<PeerId>()
             for mid in messageIds {
-                let index = transaction.getMessage(mid)?.index ?? MessageIndex(id: mid, timestamp: 0)
-                _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: account.stateManager, index: index)
-                if let peer = transaction.getPeer(mid.peerId), peerKeepsReadState(peer) {
-                    let maxId = mid.id
-                    if mid.peerId.namespace == Namespaces.Peer.CloudChannel {
-                        if let inputChannel = apiInputChannel(peer) {
-                            let _ = account.network.request(Api.functions.channels.readHistory(channel: inputChannel, maxId: maxId)).startStandalone()
-                        }
-                    } else if mid.peerId.namespace == Namespaces.Peer.CloudUser || mid.peerId.namespace == Namespaces.Peer.CloudGroup {
-                        if let inputPeer = apiInputPeer(peer) {
-                            let _ = account.network.request(Api.functions.messages.readHistory(peer: inputPeer, maxId: maxId)).startStandalone()
-                        }
-                    }
+                if mid.peerId.namespace != Namespaces.Peer.SecretChat && !handledPeerIds.contains(mid.peerId) {
+                    handledPeerIds.insert(mid.peerId)
+                    explicitReadMessageIds.append(mid)
                 }
             }
         }
@@ -187,6 +179,12 @@ public func updateMessageReactionsInteractively(account: Account, messageIds: [M
                 
                 return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
             })
+        }
+        return explicitReadMessageIds
+    }
+    |> map { explicitReadMessageIds in
+        for messageId in explicitReadMessageIds {
+            let _ = _internal_markMessageAsReadExplicitly(account: account, messageId: messageId).startStandalone()
         }
     }
     |> ignoreValues

@@ -386,10 +386,22 @@ func _internal_markMessageAsReadExplicitly(postbox: Postbox, network: Network, s
             return .complete()
         }
         
-        let index = transaction.getMessage(messageId)?.index ?? MessageIndex(id: messageId, timestamp: 0)
+        var targetMessageId = messageId
+        if messageId.namespace == Namespaces.Message.Cloud,
+           let combinedState = transaction.getCombinedPeerReadState(messageId.peerId),
+           let state = combinedState.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1,
+           case let .idBased(maxIncomingReadId, _, _, _, _) = state,
+           maxIncomingReadId > targetMessageId.id {
+            // In Ghost Mode the local read marker advances as the user views messages,
+            // while the server marker stays behind. An explicit read (reply, reaction,
+            // "Read" action) must report everything already read locally, not only the
+            // single target message, otherwise newer incoming messages stay unread.
+            targetMessageId = MessageId(peerId: messageId.peerId, namespace: Namespaces.Message.Cloud, id: maxIncomingReadId)
+        }
+        let index = transaction.getMessage(targetMessageId)?.index ?? MessageIndex(id: targetMessageId, timestamp: 0)
         _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: stateManager, index: index)
         
-        let maxId = messageId.id
+        let maxId = targetMessageId.id
         if messageId.peerId.namespace == Namespaces.Peer.CloudChannel {
             if let inputChannel = apiInputChannel(peer) {
                 return network.request(Api.functions.channels.readHistory(channel: inputChannel, maxId: maxId))

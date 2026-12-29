@@ -740,9 +740,10 @@ public func enqueueMessages(account: Account, peerId: PeerId, messages: [Enqueue
     }
     return signal
     |> mapToSignal { messages -> Signal<[MessageId?], NoError> in
-        return account.postbox.transaction { transaction -> ([MessageId?], [MessageId]) in
+        return account.postbox.transaction { transaction -> ([MessageId?], [MessageId], [MessageId]) in
             var resultIds = Array<MessageId?>(repeating: nil, count: messages.count)
             var ephemeralMessageIds: [MessageId] = []
+            var explicitReadMessageIds: [MessageId] = []
             var normalMessages: [(Bool, EnqueueMessage)] = []
             var normalMessageIndices: [Int] = []
 
@@ -766,7 +767,7 @@ public func enqueueMessages(account: Account, peerId: PeerId, messages: [Enqueue
                 }
             }
 
-            if SGSimpleSettings.shared.ghostModeReadReceipts {
+            if SGSimpleSettings.shared.ghostModeReadReceipts, peerId.namespace != Namespaces.Peer.SecretChat {
                 var targetId: MessageId?
                 for (_, m) in messages {
                     if case let .message(_, _, _, _, _, replyToMessageId, _, _, _, _) = m, let replyTo = replyToMessageId {
@@ -774,35 +775,38 @@ public func enqueueMessages(account: Account, peerId: PeerId, messages: [Enqueue
                         break
                     }
                 }
-                if targetId == nil, let combinedState = transaction.getCombinedPeerReadState(peerId),
-                          let state = combinedState.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1,
-                          case let .idBased(maxIncomingReadId, maxKnownId, _, _, _) = state,
-                          maxIncomingReadId < maxKnownId {
-                    targetId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: maxKnownId)
+                var localMaxIncomingReadId: MessageId.Id = 0
+                var peerMaxKnownId: MessageId.Id = 0
+                if let combinedState = transaction.getCombinedPeerReadState(peerId),
+                   let state = combinedState.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1,
+                   case let .idBased(maxIncomingReadId, _, maxKnownId, _, _) = state {
+                    localMaxIncomingReadId = maxIncomingReadId
+                    peerMaxKnownId = maxKnownId
+                }
+                let peerReadId = max(localMaxIncomingReadId, peerMaxKnownId)
+                if targetId == nil {
+                    if peerReadId > 0 {
+                        targetId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: peerReadId)
+                    }
+                } else if let currentTargetId = targetId,
+                          currentTargetId.peerId == peerId,
+                          currentTargetId.namespace == Namespaces.Message.Cloud,
+                          peerReadId > currentTargetId.id {
+                    targetId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: peerReadId)
                 }
                 if let targetId = targetId {
-                    let index = transaction.getMessage(targetId)?.index ?? MessageIndex(id: targetId, timestamp: 0)
-                    _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: account.stateManager, index: index)
-                    if let peer = transaction.getPeer(targetId.peerId), peerKeepsReadState(peer) {
-                        let maxId = targetId.id
-                        if targetId.peerId.namespace == Namespaces.Peer.CloudChannel {
-                            if let inputChannel = apiInputChannel(peer) {
-                                let _ = account.network.request(Api.functions.channels.readHistory(channel: inputChannel, maxId: maxId)).startStandalone()
-                            }
-                        } else if targetId.peerId.namespace == Namespaces.Peer.CloudUser || targetId.peerId.namespace == Namespaces.Peer.CloudGroup {
-                            if let inputPeer = apiInputPeer(peer) {
-                                let _ = account.network.request(Api.functions.messages.readHistory(peer: inputPeer, maxId: maxId)).startStandalone()
-                            }
-                        }
-                    }
+                    explicitReadMessageIds.append(targetId)
                 }
             }
 
-            return (resultIds, ephemeralMessageIds)
+            return (resultIds, ephemeralMessageIds, explicitReadMessageIds)
         }
-        |> map { resultIds, ephemeralMessageIds -> [MessageId?] in
+        |> map { resultIds, ephemeralMessageIds, explicitReadMessageIds -> [MessageId?] in
             for messageId in ephemeralMessageIds {
                 let _ = _internal_sendEphemeralOutgoingMessage(account: account, messageId: messageId).startStandalone()
+            }
+            for messageId in explicitReadMessageIds {
+                let _ = _internal_markMessageAsReadExplicitly(account: account, messageId: messageId).startStandalone()
             }
             return resultIds
         }
