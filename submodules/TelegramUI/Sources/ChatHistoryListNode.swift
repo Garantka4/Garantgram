@@ -562,6 +562,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
     private var dequeuedInitialTransitionOnLayout = false
     private var enqueuedHistoryViewTransitions: [ChatHistoryListViewTransition] = []
     private var hasActiveTransition = false
+    private var messageLayoutValidationGeneration: UInt64 = 0
     var layoutActionOnViewTransition: ((ChatHistoryListViewTransition) -> (ChatHistoryListViewTransition, ListViewUpdateSizeAndInsets?), Int64?)?
     
     public let historyState = ValuePromise<ChatHistoryNodeHistoryState>()
@@ -4877,6 +4878,21 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         if transition.flashIndicators {
             //self.flashHeaderItems()
         }
+
+        self.scheduleVisibleMessageLayoutValidation()
+    }
+
+    private func scheduleVisibleMessageLayoutValidation() {
+        self.messageLayoutValidationGeneration &+= 1
+        let generation = self.messageLayoutValidationGeneration
+        Queue.mainQueue().after(0.6, { [weak self] in
+            guard let self, self.messageLayoutValidationGeneration == generation else {
+                return
+            }
+            self.forEachVisibleMessageItemNode { itemNode in
+                (itemNode as? ChatMessageBubbleItemNode)?.validateLayoutForCurrentBounds()
+            }
+        })
     }
     
     private func displayUnseenReactionAnimations(messageIds: [MessageId], forceMapping: [MessageId: [ReactionsMessageAttribute.RecentPeer]] = [:]) -> [MessageId] {

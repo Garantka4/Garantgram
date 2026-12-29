@@ -209,6 +209,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
     
     private final var displayLink: CADisplayLink!
     private final var needsAnimations = false
+    private var itemGeometryReconciliationGeneration: UInt64 = 0
     
     public final var rotated = false
     public final var experimentalSnapScrollToItem = false
@@ -3904,6 +3905,62 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
             if self.useMainQueueTransactions {
                 self.updateVisibleContentOffset(transition: offsetTransition)
             }
+        }
+
+        self.scheduleItemGeometryReconciliation()
+    }
+
+    private func scheduleItemGeometryReconciliation() {
+        self.itemGeometryReconciliationGeneration &+= 1
+        let generation = self.itemGeometryReconciliationGeneration
+        Queue.mainQueue().after(1.2, { [weak self] in
+            guard let self, self.itemGeometryReconciliationGeneration == generation else {
+                return
+            }
+            self.reconcileItemGeometry()
+        })
+    }
+
+    private func reconcileItemGeometry() {
+        var offsetRanges = OffsetRanges()
+        var needsUpdate = false
+        var nodeIndex = 0
+        for node in self.itemNodes {
+            let currentIndex = nodeIndex
+            nodeIndex += 1
+            guard node.index != nil else {
+                continue
+            }
+            if node.hasPendingAnimations || node.animationForKey("apparentHeight") != nil || node.animationForKey("transitionOffset") != nil {
+                node.removeAllAnimations()
+                needsUpdate = true
+            }
+            let delta = node.bounds.height - node.apparentHeight
+            if abs(delta) > 0.5 {
+                node.apparentHeight = node.bounds.height
+                node.updateFrame(node.frame, within: self.visibleSize)
+                offsetRanges.offset(IndexRange(first: currentIndex + 1, last: Int.max), offset: delta)
+                needsUpdate = true
+            }
+            if abs(node.transitionOffset) > 0.5 {
+                node.transitionOffset = 0.0
+                needsUpdate = true
+            }
+        }
+        if needsUpdate {
+            if !offsetRanges.offsets.isEmpty {
+                var index = 0
+                for node in self.itemNodes {
+                    let offset = offsetRanges.offsetForIndex(index)
+                    if offset != 0.0 {
+                        node.updateFrame(node.frame.offsetBy(dx: 0.0, dy: offset), within: self.visibleSize)
+                    }
+                    index += 1
+                }
+            }
+            _ = self.snapToBounds(snapTopItem: false, stackFromBottom: self.stackFromBottom, insetDeltaOffsetFix: 0.0)
+            self.updateVisibleContentOffset(transition: .immediate)
+            self.enqueueUpdateVisibleItems(synchronous: false)
         }
     }
     

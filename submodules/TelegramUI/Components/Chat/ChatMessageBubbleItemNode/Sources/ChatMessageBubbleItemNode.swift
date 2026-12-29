@@ -1567,6 +1567,17 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
     }
     
+    public func validateLayoutForCurrentBounds() {
+        guard let item = self.item else {
+            return
+        }
+        if let inputParams = self.currentInputParams, self.currentApplyParams != nil, inputParams.item === item {
+            self.internalUpdateLayout()
+        } else {
+            let _ = item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
+        }
+    }
+
     private func internalUpdateLayout() {
         if let inputParams = self.currentInputParams, self.currentApplyParams != nil, self.item === inputParams.item {
             let (layout, applyLayout) = self.asyncLayout()(inputParams.item, inputParams.params, inputParams.mergedTop, inputParams.mergedBottom, inputParams.dateHeaderAtBottom)
@@ -3901,10 +3912,13 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 let (_, apply) = node.asyncLayout()(item, params, mergedTop, mergedBottom, dateHeaderAtBottom)
                 apply(.None, applyInfo, synchronousLoads)
                 // Re-apply used the new children, but the list still holds the old row height.
-                // Ask for another pass so the row is remeasured and cannot overlap its neighbor
-                // (visible with outgoing photos/captions whose height changes after insertion).
-                if let currentItem = node.item {
-                    let _ = currentItem.controllerInteraction.requestMessageUpdate(currentItem.message.id, false, nil)
+                // A newly inserted node is not in the list yet at this point, so defer until it is.
+                let messageId = item.message.id
+                Queue.mainQueue().async { [weak node] in
+                    guard let node, let currentItem = node.item, currentItem.message.id == messageId else {
+                        return
+                    }
+                    let _ = currentItem.controllerInteraction.requestMessageUpdate(messageId, false, nil)
                 }
                 return
             }
@@ -7021,6 +7035,20 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         self.backgroundNode.isHidden = hasHiddenBackground
         self.backgroundWallpaperNode.isHidden = hasHiddenBackground
+
+        // The list may still be using a height measured before the applied content was ready.
+        // A new row is inserted into the list only after this apply closure returns, so request
+        // the remeasure on the next runloop turn instead of synchronously from inside the insert.
+        let appliedHeight = layout.contentSize.height + layout.insets.top + layout.insets.bottom
+        if abs(appliedHeight - strongSelf.bounds.height) > 0.5, let currentItem = strongSelf.item, currentItem.message.id == item.message.id {
+            let messageId = item.message.id
+            Queue.mainQueue().async { [weak strongSelf] in
+                guard let strongSelf, let currentItem = strongSelf.item, currentItem.message.id == messageId else {
+                    return
+                }
+                let _ = currentItem.controllerInteraction.requestMessageUpdate(messageId, false, nil)
+            }
+        }
     }
     
     override public func updateAutomaticMediaDownloadSettings() {
