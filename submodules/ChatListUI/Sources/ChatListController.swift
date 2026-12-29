@@ -2938,6 +2938,11 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             return
         }
         let locationInView = recognizer.location(in: self.view)
+        let initialListNode = self.chatListDisplayNode.mainContainerNode.currentItemNode
+        let initialPoint = initialListNode.view.convert(locationInView, from: self.view)
+        if let index = initialListNode.itemIndexAtPoint(initialPoint), let itemNode = initialListNode.itemNodeAtIndex(index) as? ChatListItemNode, itemNode.isDisplayingRevealedOptions {
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
             guard let self, self.firstTapFallbackEnabled else {
                 return
@@ -2953,6 +2958,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             }
             let listNode = self.chatListDisplayNode.mainContainerNode.currentItemNode
             let point = listNode.view.convert(locationInView, from: self.view)
+            if let index = listNode.itemIndexAtPoint(point), let itemNode = listNode.itemNodeAtIndex(index) as? ChatListItemNode, itemNode.isDisplayingRevealedOptions {
+                return
+            }
             if listNode.openChatAtPoint(point) {
                 self.lastPeerSelectionTimestamp = CACurrentMediaTime()
                 self.firstTapFallbackEnabled = false

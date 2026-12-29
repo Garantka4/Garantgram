@@ -3833,7 +3833,7 @@ public final class ChatListNode: ListViewImpl {
         }
         var selected = false
         self.forEachItemNode { node in
-            guard !selected, let itemNode = node as? ChatListItemNode, itemNode.index == index, let item = itemNode.item else {
+            guard !selected, let itemNode = node as? ChatListItemNode, itemNode.index == index, let item = itemNode.item, itemNode.canBeSelected else {
                 return
             }
             selected = true
