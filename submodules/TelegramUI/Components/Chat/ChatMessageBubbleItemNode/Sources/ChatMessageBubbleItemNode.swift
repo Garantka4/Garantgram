@@ -5960,18 +5960,32 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         for contentContainer in strongSelf.contentContainers {
             contentContainer.containerNode.isGestureEnabled = hasMenuGesture
         }
-        
+
         strongSelf.updateSearchTextHighlightState()
-        
+
         strongSelf.updateVisibility(isScroll: false)
-        
+
         if let (_, f) = strongSelf.awaitingAppliedReaction {
             strongSelf.awaitingAppliedReaction = nil
-            
+
             f()
         }
+
+        // The list may still be using a height measured before the applied content was ready.
+        // A new row is inserted into the list only after this apply closure returns, so request
+        // the remeasure on the next runloop turn instead of synchronously from inside the insert.
+        let appliedHeight = layout.contentSize.height + layout.insets.top + layout.insets.bottom
+        if abs(appliedHeight - strongSelf.bounds.height) > 0.5, let currentItem = strongSelf.item, currentItem.message.id == item.message.id {
+            let messageId = item.message.id
+            Queue.mainQueue().async { [weak strongSelf] in
+                guard let strongSelf, let currentItem = strongSelf.item, currentItem.message.id == messageId else {
+                    return
+                }
+                let _ = currentItem.controllerInteraction.requestMessageUpdate(messageId, false, nil)
+            }
+        }
     }
-    
+
     override public func updateAccessibilityData(_ accessibilityData: ChatMessageAccessibilityData) {
         super.updateAccessibilityData(accessibilityData)
         
@@ -7035,20 +7049,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         self.backgroundNode.isHidden = hasHiddenBackground
         self.backgroundWallpaperNode.isHidden = hasHiddenBackground
-
-        // The list may still be using a height measured before the applied content was ready.
-        // A new row is inserted into the list only after this apply closure returns, so request
-        // the remeasure on the next runloop turn instead of synchronously from inside the insert.
-        let appliedHeight = layout.contentSize.height + layout.insets.top + layout.insets.bottom
-        if abs(appliedHeight - strongSelf.bounds.height) > 0.5, let currentItem = strongSelf.item, currentItem.message.id == item.message.id {
-            let messageId = item.message.id
-            Queue.mainQueue().async { [weak strongSelf] in
-                guard let strongSelf, let currentItem = strongSelf.item, currentItem.message.id == messageId else {
-                    return
-                }
-                let _ = currentItem.controllerInteraction.requestMessageUpdate(messageId, false, nil)
-            }
-        }
     }
     
     override public func updateAutomaticMediaDownloadSettings() {
