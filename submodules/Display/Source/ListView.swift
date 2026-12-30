@@ -2809,6 +2809,22 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         
         let listInsets = updateSizeAndInsets?.insets ?? self.insets
         
+        // Remove item views that were detached from `itemNodes` on an earlier pass.
+        // Temporary views used by interrupted scroll/delete animations otherwise stay
+        // above the list at their old coordinates and overlap live messages after the
+        // next layout change (for example, when the keyboard opens).
+        for subnode in self.subnodes ?? [] {
+            if let itemNode = subnode as? ListViewItemNode, !self.itemNodes.contains(where: { $0 === itemNode }) {
+                itemNode.visibility = .none
+                itemNode.removeFromSupernode()
+                itemNode.extractedBackgroundNode?.removeFromSupernode()
+                itemNode.accessoryItemNode?.removeFromSupernode()
+                itemNode.setAccessoryItemNode(nil, leftInset: self.insets.left, rightInset: self.insets.right)
+                itemNode.headerAccessoryItemNode?.removeFromSupernode()
+                itemNode.headerAccessoryItemNode = nil
+            }
+        }
+        
         if let updateOpaqueState = updateOpaqueState {
             self.opaqueTransactionState = updateOpaqueState
         }
@@ -3670,6 +3686,25 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                             self.extractedBackgroundsContainerNode?.addSubnode(extractedBackgroundsNode)
                         }
                     }
+                    if !temporaryPreviousNodes.isEmpty {
+                        let temporaryNodes = temporaryPreviousNodes
+                        Queue.mainQueue().after(0.8, { [weak self] in
+                            guard let self else {
+                                return
+                            }
+                            for itemNode in temporaryNodes {
+                                if itemNode.supernode === self && !self.itemNodes.contains(where: { $0 === itemNode }) {
+                                    itemNode.visibility = .none
+                                    itemNode.removeFromSupernode()
+                                    itemNode.extractedBackgroundNode?.removeFromSupernode()
+                                    itemNode.accessoryItemNode?.removeFromSupernode()
+                                    itemNode.setAccessoryItemNode(nil, leftInset: self.insets.left, rightInset: self.insets.right)
+                                    itemNode.headerAccessoryItemNode?.removeFromSupernode()
+                                    itemNode.headerAccessoryItemNode = nil
+                                }
+                            }
+                        })
+                    }
                     
                     var temporaryHeaderNodes: [ListViewItemHeaderNode] = []
                     for headerNode in previousItemHeaderNodes {
@@ -3906,8 +3941,6 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                 self.updateVisibleContentOffset(transition: offsetTransition)
             }
         }
-
-        self.scheduleItemGeometryReconciliation()
     }
 
     private func scheduleItemGeometryReconciliation() {
@@ -3982,7 +4015,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
         self.itemNodes.remove(at: index)
         
         if animateFullTransition {
-            node.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.1, removeOnCompletion: false, completion: { [weak node] _ in
+            let animationCompletion: () -> Void = { [weak self, weak node] in
                 guard let node else {
                     return
                 }
@@ -3990,9 +4023,17 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                 node.removeFromSupernode()
                 node.extractedBackgroundNode?.removeFromSupernode()
                 node.accessoryItemNode?.removeFromSupernode()
-                node.setAccessoryItemNode(nil, leftInset: self.insets.left, rightInset: self.insets.right)
+                if let self {
+                    node.setAccessoryItemNode(nil, leftInset: self.insets.left, rightInset: self.insets.right)
+                }
                 node.headerAccessoryItemNode?.removeFromSupernode()
                 node.headerAccessoryItemNode = nil
+            }
+            node.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.1, removeOnCompletion: false, completion: { _ in
+                animationCompletion()
+            })
+            Queue.mainQueue().after(0.5, {
+                animationCompletion()
             })
             node.layer.animateScale(from: 1.0, to: 0.001, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)
         } else {
