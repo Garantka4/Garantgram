@@ -310,6 +310,10 @@ public final class ChatLoadingPlaceholderNode: ASDisplayNode {
     private var didAnimateOut = false
     public func animateOut(_ historyNode: ChatHistoryListNode, completion: @escaping () -> Void = {}) {
         guard let (size, isSidebarOpen, _, _) = self.validLayout else {
+            // The history may finish loading before the first layout pass. There is no
+            // placeholder layout to animate in that case, but the owner still has to
+            // remove this node - otherwise the skeleton stays on top of the loaded chat.
+            completion()
             return
         }
         let listNode = historyNode

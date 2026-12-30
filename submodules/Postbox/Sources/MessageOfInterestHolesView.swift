@@ -63,7 +63,10 @@ final class MutableMessageOfInterestHolesView: MutablePostboxView {
         if let combinedState = postbox.readStateTable.getCombinedState(peerId), let state = combinedState.states.first(where: { $0.0 == namespace }), state.1.count != 0 {
             switch state.1 {
             case let .idBased(maxIncomingReadId, _, _, _, _):
-                return .message(MessageId(peerId: peerId, namespace: state.0, id: maxIncomingReadId))
+                if maxIncomingReadId > 0 {
+                    return .message(MessageId(peerId: peerId, namespace: state.0, id: maxIncomingReadId))
+                }
+                return .upperBound
             case let .indexBased(maxIncomingReadIndex, _, _, _):
                 return .index(maxIncomingReadIndex)
             }

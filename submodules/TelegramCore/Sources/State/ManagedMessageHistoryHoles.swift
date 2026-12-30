@@ -142,6 +142,7 @@ private final class ManagedMessageHistoryHolesContext {
     }
     
     func update(entries: Set<MessageHistoryHolesViewEntry>) {
+        self.currentEntries = entries
         //let removed: [Disposable] = []
         var added: [PendingEntry] = []
         
@@ -192,18 +193,37 @@ private final class ManagedMessageHistoryHolesContext {
             let entry = pendingEntry.entry
             switch pendingEntry.entry.hole {
             case let .peer(hole):
+                var failed = false
                 pendingEntry.disposable.set((fetchMessageHistoryHole(
                     accountPeerId: self.accountPeerId,
                     source: .network(self.network),
                     postbox: self.postbox,
                     peerInput: .direct(peerId: hole.peerId, threadId: hole.threadId), namespace: hole.namespace, direction: pendingEntry.entry.direction, space: pendingEntry.entry.space, count: pendingEntry.entry.count)
-                |> deliverOn(self.queue)).start(completed: { [weak self] in
+                |> deliverOn(self.queue)).start(next: { result in
+                    if result == nil {
+                        failed = true
+                    }
+                }, completed: { [weak self] in
                     guard let self = self else {
                         return
                     }
                     self.pendingEntries.removeAll(where: { $0.id == id })
-                    self.completedEntries[entry] = CFAbsoluteTimeGetCurrent()
-                    self.update(entries: self.currentEntries)
+                    if failed {
+                        // A failed request used to stay in completedEntries with nothing
+                        // scheduling another attempt, leaving large chats on the loading
+                        // placeholder forever. Retry while the view still asks for this hole.
+                        self.completedEntries.removeValue(forKey: entry)
+                        self.queue.after(1.0, { [weak self] in
+                            guard let self = self else {
+                                return
+                            }
+                            self.completedEntries.removeValue(forKey: entry)
+                            self.update(entries: self.currentEntries)
+                        })
+                    } else {
+                        self.completedEntries[entry] = CFAbsoluteTimeGetCurrent()
+                        self.update(entries: self.currentEntries)
+                    }
                 }))
             }
         }
