@@ -3941,6 +3941,8 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                 self.updateVisibleContentOffset(transition: offsetTransition)
             }
         }
+
+        self.scheduleItemGeometryReconciliation()
     }
 
     private func scheduleItemGeometryReconciliation() {

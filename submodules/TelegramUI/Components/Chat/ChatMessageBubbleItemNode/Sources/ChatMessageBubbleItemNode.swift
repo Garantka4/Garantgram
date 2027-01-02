@@ -772,10 +772,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     private var contentContainersWrapperNode: ASDisplayNode
     private var contentContainers: [ContentContainer] = []
-    private var contentNodesRevision: UInt64 = 0
     public private(set) var contentNodes: [ChatMessageBubbleContentNode] = [] {
         didSet {
-            self.contentNodesRevision &+= 1
             for case let contentNode as ChatMessageTransferBubbleContentNode in oldValue {
                 contentNode.scrollTiltProvider = nil
             }
@@ -1567,27 +1565,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
     }
     
-    public func validateLayoutForCurrentBounds() {
-        guard let item = self.item else {
-            return
-        }
-        if let inputParams = self.currentInputParams, self.currentApplyParams != nil, inputParams.item === item {
-            self.internalUpdateLayout()
-        } else {
-            let _ = item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
-        }
-    }
-
     private func internalUpdateLayout() {
-        if let inputParams = self.currentInputParams, self.currentApplyParams != nil, self.item === inputParams.item {
-            let (layout, applyLayout) = self.asyncLayout()(inputParams.item, inputParams.params, inputParams.mergedTop, inputParams.mergedBottom, inputParams.dateHeaderAtBottom)
-            let expectedHeight = layout.contentSize.height + layout.insets.top + layout.insets.bottom
-            if abs(expectedHeight - self.bounds.size.height) > 0.5 {
-                if let item = self.item {
-                    let _ = item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
-                }
-                return
-            }
+        if let inputParams = self.currentInputParams, self.currentApplyParams != nil {
+            let (_, applyLayout) = self.asyncLayout()(inputParams.item, inputParams.params, inputParams.mergedTop, inputParams.mergedBottom, inputParams.dateHeaderAtBottom)
             applyLayout(.None, ListViewItemApply(timestamp: nil), false)
         }
     }
@@ -1619,7 +1599,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         let layoutConstants = self.layoutConstants
         
-        let contentNodesRevision = self.contentNodesRevision
+        let currentItem = self.appliedItem
         let currentForwardInfo = self.appliedForwardInfo
         
         let isSelected = self.selectionNode?.selected
@@ -1653,7 +1633,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 mosaicStatusLayout: mosaicStatusLayout,
                 makeSuggestedPostInfoNodeLayout: makeSuggestedPostInfoNodeLayout,
                 layoutConstants: layoutConstants,
-                contentNodesRevision: contentNodesRevision,
+                currentItem: currentItem,
                 currentForwardInfo: currentForwardInfo,
                 isSelected: isSelected
             )
@@ -1683,7 +1663,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         mosaicStatusLayout: (ChatMessageDateAndStatusNode.Arguments) -> (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation) -> ChatMessageDateAndStatusNode)),
         makeSuggestedPostInfoNodeLayout: ChatMessageSuggestedPostInfoNode.AsyncLayout,
         layoutConstants: ChatMessageItemLayoutConstants,
-        contentNodesRevision: UInt64,
+        currentItem: ChatMessageItem?,
         currentForwardInfo: ChatMessageAppliedForwardInfo?,
         isSelected: Bool?
     ) -> (ListViewItemNodeLayout, (ListViewItemUpdateAnimation, ListViewItemApply, Bool) -> Void) {
@@ -3195,7 +3175,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             for contentItemValue in contentNodeMessagesAndClasses {
                 let contentItem = contentItemValue as (message: Message, type: AnyClass, ChatMessageEntryAttributes, BubbleItemAttributes)
 
-                if currentClass == contentItem.type && currentMessage.stableId == contentItem.message.stableId && currentContentClassesPropertiesAndLayouts[i].3 == contentItem.3.index {
+                if currentClass == contentItem.type && currentMessage.stableId == contentItem.message.stableId {
                     continue findRemoved
                 }
             }
@@ -3211,7 +3191,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             for i in 0 ..< currentContentClassesPropertiesAndLayouts.count {
                 let currentClass: AnyClass = currentContentClassesPropertiesAndLayouts[i].1
                 let contentItem = contentNodeMessagesAndClasses[i] as (message: Message, type: AnyClass, ChatMessageEntryAttributes, BubbleItemAttributes)
-                if currentClass != contentItem.type || currentContentClassesPropertiesAndLayouts[i].0.stableId != contentItem.message.stableId || currentContentClassesPropertiesAndLayouts[i].3 != contentItem.3.index {
+                if currentClass != contentItem.type {
                     updatedContentNodeOrder = true
                     break
                 }
@@ -3903,25 +3883,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let disablesComments = !hasInstantVideo
         
         return (layout, { animation, applyInfo, synchronousLoads in
-            guard let node = selfReference.value, node.item === item else {
-                return
-            }
-            // The apply closures target the exact child nodes captured during measurement.
-            // An inline update can replace those children before the list commits this layout.
-            if node.contentNodesRevision != contentNodesRevision {
-                let (_, apply) = node.asyncLayout()(item, params, mergedTop, mergedBottom, dateHeaderAtBottom)
-                apply(.None, applyInfo, synchronousLoads)
-                // Re-apply used the new children, but the list still holds the old row height.
-                // A newly inserted node is not in the list yet at this point, so defer until it is.
-                let messageId = item.message.id
-                Queue.mainQueue().async { [weak node] in
-                    guard let node, let currentItem = node.item, currentItem.message.id == messageId else {
-                        return
-                    }
-                    let _ = currentItem.controllerInteraction.requestMessageUpdate(messageId, false, nil)
-                }
-                return
-            }
             return ChatMessageBubbleItemNode.applyLayout(selfReference: selfReference, animation, synchronousLoads,
                 inputParams: (item, params, mergedTop, mergedBottom, dateHeaderAtBottom),
                 params: params,
@@ -5188,13 +5149,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 for index in removedContentNodeIndices.reversed() {
                     if index >= 0 && index < updatedContentNodes.count {
                         let node = updatedContentNodes[index]
-                        if animation.isAnimated, let previousMessage = node.item?.message, contentNodeMessagesAndClasses.contains(where: { $0.0.stableId == previousMessage.stableId }) {
+                        if animation.isAnimated {
                             node.animateRemovalFromBubble(0.2, completion: { [weak node] in
                                 node?.removeFromSupernode()
                             })
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak node] in
-                                node?.removeFromSupernode()
-                            }
                         } else {
                             node.removeFromSupernode()
                         }
@@ -5969,20 +5927,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             strongSelf.awaitingAppliedReaction = nil
 
             f()
-        }
-
-        // The list may still be using a height measured before the applied content was ready.
-        // A new row is inserted into the list only after this apply closure returns, so request
-        // the remeasure on the next runloop turn instead of synchronously from inside the insert.
-        let appliedHeight = layout.contentSize.height + layout.insets.top + layout.insets.bottom
-        if abs(appliedHeight - strongSelf.bounds.height) > 0.5, let currentItem = strongSelf.item, currentItem.message.id == item.message.id {
-            let messageId = item.message.id
-            Queue.mainQueue().async { [weak strongSelf] in
-                guard let strongSelf, let currentItem = strongSelf.item, currentItem.message.id == messageId else {
-                    return
-                }
-                let _ = currentItem.controllerInteraction.requestMessageUpdate(messageId, false, nil)
-            }
         }
     }
 
